@@ -2,6 +2,8 @@
 
 An offline-first, multimodal, multi-model AI desktop ecosystem built with **Tauri 2 + Rust + React + TypeScript + Tailwind + Zustand + SQLite**.
 
+NEXUS AI has its own independent product description, documentation and visual identity. It does not reuse the description, copy, branding or screenshots of any other project. See `THIRD_PARTY_NOTICES.md`.
+
 > This is a real, buildable application with a Rust backend and real SQLite persistence. It is a working foundation — see `FEATURE_STATUS.md` for exactly what is implemented and what remains. The separate Python project in `../nexus-ai` was left untouched.
 
 ## Quick start
