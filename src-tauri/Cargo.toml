@@ -1,0 +1,45 @@
+[package]
+name = "nexus-ai"
+version = "0.1.0"
+description = "NEXUS AI - offline-first, multimodal desktop AI ecosystem"
+authors = ["NEXUS AI"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "nexus_ai_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# bundled => SQLite is compiled from source; no system sqlite dependency.
+rusqlite = { version = "0.31", features = ["bundled"] }
+# Argon2id password hashing (PHC strings).
+argon2 = "0.5"
+password-hash = { version = "0.5", features = ["std"] }
+rand = "0.8"
+# AES-256-GCM for encrypting stored API credentials.
+aes-gcm = "0.10"
+base64 = "0.22"
+# rustls avoids an OpenSSL system dependency; stream enables SSE/NDJSON.
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
+futures-util = "0.3"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+log = "0.4"
+hex = "0.4"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+
+[dev-dependencies]
+# Enables tauri::test::mock_builder for real command-level tests only.
+tauri = { version = "2", features = ["test"] }
+
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
