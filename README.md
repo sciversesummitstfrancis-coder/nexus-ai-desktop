@@ -8,6 +8,8 @@
 
 Built with **Tauri 2 + Rust + React 19 + TypeScript + Tailwind CSS + Zustand + SQLite**. This is a real application with a Rust backend, real database persistence, real local inference and working offline behavior — not a frontend mockup.
 
+**Website:** [nexus-ai-cinematic-mnkc.arcada.app](https://nexus-ai-cinematic-mnkc.arcada.app/) — source in [`website/`](website/).
+
 NEXUS AI has its own independent product description, documentation and visual identity. It does not reuse the description, copy, branding or screenshots of any other project. See `THIRD_PARTY_NOTICES.md`.
 
 ---
