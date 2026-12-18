@@ -1,6 +1,12 @@
+<p align="left">
+  <img src="branding/nexus-ai-logo.svg" alt="NEXUS AI" width="360" />
+</p>
+
 # NEXUS AI — Desktop
 
-An offline-first, multimodal, multi-model AI desktop ecosystem built with **Tauri 2 + Rust + React + TypeScript + Tailwind + Zustand + SQLite**.
+◈ **NEXUS AI** — a private, offline-first AI workstation for thinking, studying and building. Local models, your own files, no account required, nothing in the cloud.
+
+Built with **Tauri 2 + Rust + React + TypeScript + Tailwind + Zustand + SQLite**.
 
 NEXUS AI has its own independent product description, documentation and visual identity. It does not reuse the description, copy, branding or screenshots of any other project. See `THIRD_PARTY_NOTICES.md`.
 
