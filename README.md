@@ -189,6 +189,7 @@ Local data lives in the OS app-data directory: `nexus.db`, `uploads/`, `plugins/
 ## Documentation
 
 - `ARCHITECTURE.md` — layers and design decisions
+- `MILESTONES.md` — ordered product milestones and definitions of done
 - `DEVELOPMENT.md` — phases and exact commands
 - `FEATURE_STATUS.md` — what is implemented, limited or not implemented
 - `DESIGN_AUDIT.md` — design audit and refinement decisions
