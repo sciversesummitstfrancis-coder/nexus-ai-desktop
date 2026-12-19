@@ -15,6 +15,7 @@ pub mod integrations;
 pub mod sync;
 pub mod trace;
 pub mod graph;
+pub mod mesh;
 
 use crate::db::models::{now, AuditLog, User};
 use crate::security;

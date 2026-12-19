@@ -190,6 +190,7 @@ fn apply_sync(state: &AppState, user_id: &str, v: &serde_json::Value) -> Result<
         for row in arr(key) {
             let g = |k: &str| row.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
             if g("id").is_empty() { continue; }
+            if key == "notes" { note_conflict(&db, user_id, &row); }
             let _ = db.conn.execute(sql, rusqlite::params![g("id"), user_id, g("title"), g("content"), ts]);
             count += 1;
         }
@@ -205,6 +206,64 @@ async fn fetch_payload(url: &str) -> Result<serde_json::Value, String> {
     let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
     if v.get("format").and_then(|x| x.as_str()) != Some("nexus-sync") { return Err("Not a NEXUS sync payload".into()); }
     Ok(v)
+}
+
+#[derive(Debug, Serialize)]
+pub struct SyncConflict {
+    pub id: String,
+    pub entity: String,
+    pub entity_id: String,
+    pub local_updated: String,
+    pub remote_updated: String,
+    pub resolution: String,
+    pub created_at: String,
+}
+
+fn note_conflict(db: &crate::db::Db, user_id: &str, row: &serde_json::Value) {
+    let id = row.get("id").and_then(|x| x.as_str()).unwrap_or("");
+    let remote = row.get("updated_at").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    if id.is_empty() { return; }
+    if let Ok(local) = db.conn.query_row("SELECT updated_at FROM notes WHERE id=?1 AND user_id=?2", rusqlite::params![id, user_id], |r| r.get::<_, String>(0)) {
+        if local != remote {
+            let _ = db.conn.execute(
+                "INSERT INTO sync_conflicts (id,user_id,entity,entity_id,local_updated,remote_updated,remote_json,resolution,created_at)
+                 VALUES (?1,?2,'note',?3,?4,?5,?6,'pending',?7)
+                 ON CONFLICT(id) DO UPDATE SET remote_updated=excluded.remote_updated,remote_json=excluded.remote_json,resolution='pending'",
+                rusqlite::params![format!("note:{id}"), user_id, id, local, remote, row.to_string(), now()],
+            );
+        }
+    }
+}
+
+#[tauri::command]
+pub fn list_sync_conflicts(state: State<'_, AppState>, token: String) -> Result<Vec<SyncConflict>, String> {
+    let user = require_user(&state, &token)?;
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let mut stmt = db.conn.prepare("SELECT id,entity,entity_id,local_updated,remote_updated,resolution,created_at FROM sync_conflicts WHERE user_id=?1 AND resolution='pending' ORDER BY created_at DESC LIMIT 50").map_err(|e| e.to_string())?;
+    let rows = stmt.query_map([&user.id], |r| Ok(SyncConflict {
+        id: r.get(0)?, entity: r.get(1)?, entity_id: r.get(2)?, local_updated: r.get(3)?,
+        remote_updated: r.get(4)?, resolution: r.get(5)?, created_at: r.get(6)?,
+    })).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    Ok(rows)
+}
+
+#[tauri::command]
+pub fn resolve_sync_conflict(state: State<'_, AppState>, token: String, id: String, choice: String) -> Result<(), String> {
+    let user = require_user(&state, &token)?;
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let (entity, entity_id, remote_json): (String, String, String) = db.conn.query_row(
+        "SELECT entity,entity_id,remote_json FROM sync_conflicts WHERE id=?1 AND user_id=?2", rusqlite::params![id, user.id],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    ).map_err(|_| "Conflict not found".to_string())?;
+    if choice == "remote" && entity == "note" {
+        let v: serde_json::Value = serde_json::from_str(&remote_json).map_err(|e| e.to_string())?;
+        let title = v.get("title").and_then(|x| x.as_str()).unwrap_or("");
+        let content = v.get("content").and_then(|x| x.as_str()).unwrap_or("");
+        db.conn.execute("UPDATE notes SET title=?1,content=?2,updated_at=?3 WHERE id=?4 AND user_id=?5",
+            rusqlite::params![title, content, now(), entity_id, user.id]).map_err(|e| e.to_string())?;
+    }
+    db.conn.execute("UPDATE sync_conflicts SET resolution=?1 WHERE id=?2", [&choice, &id]).map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]

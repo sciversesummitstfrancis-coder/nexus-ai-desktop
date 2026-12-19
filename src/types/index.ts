@@ -71,6 +71,10 @@ export interface ProjectFile { id: string; project_id: string; name: string; sou
 export interface SessionInfo { token_prefix: string; user_id: string; created_at: string; expires_at: string; label: string | null; }
 export interface SyncStatus { running: boolean; url: string; token: string; }
 export interface ModelFit { model_id: string; score: number; verdict: string; reason: string; needed_gb: number; available_gb: number; }
+export interface MeshPeer { id: string; name: string; address: string; device_id: string; last_seen: string | null; }
+export interface MeshMessage { id: string; peer_id: string; direction: string; content: string; state: string; created_at: string; }
+export interface MeshStatus { running: boolean; url: string; device_id: string; queued: number; }
+
 export interface GraphNode { id: string; label: string; kind: string; ref_id: string; }
 export interface GraphEdge { source: string; target: string; kind: string; }
 export interface BenchmarkSnapshot {
@@ -80,7 +84,7 @@ export interface BenchmarkSnapshot {
 }
 export interface AuditLog { id: string; user_id: string | null; action: string; target: string; details: string; success: boolean; created_at: string; }
 export interface StorageInfo { data_dir: string; database_bytes: number; uploads_bytes: number; }
-export type View = "chat" | "models" | "plugins" | "settings" | "admin" | "projects" | "memories" | "search" | "system" | "study" | "profile" | "graph";
+export type View = "chat" | "models" | "plugins" | "settings" | "admin" | "projects" | "memories" | "search" | "system" | "study" | "profile" | "graph" | "mesh";
 export const CHAT_MODES = [
   { id: "general", label: "General Assistant", description: "Everyday help, reasoning and questions" },
   { id: "coding", label: "Coding Assistant", description: "Correct, minimal code with clear trade-offs" },

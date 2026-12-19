@@ -23,6 +23,7 @@ const NAV: { id: View; label: string; icon: React.ReactNode; group: string }[] =
   { id: "system", label: "System telemetry", icon: <Activity size={15} />, group: "SYSTEM" },
   { id: "study", label: "Study", icon: <BookOpen size={15} />, group: "ORGANIZE" },
   { id: "graph", label: "Knowledge graph", icon: <Activity size={15} />, group: "ORGANIZE" },
+  { id: "mesh", label: "NEXUS Mesh", icon: <MessageSquare size={15} />, group: "ORGANIZE" },
 ];
 
 export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; onCloseMobile: () => void }) {

@@ -18,6 +18,7 @@ pub struct AppState {
     /// Shared HTTP client avoids duplicating TLS root cert stores and pools per call.
     pub http: reqwest::Client,
     pub sync: Arc<crate::commands::sync::SyncRuntime>,
+    pub mesh: Arc<crate::commands::mesh::MeshRuntime>,
     pub startup_ms: u64,
     pub started: Instant,
 }

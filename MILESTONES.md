@@ -73,7 +73,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M4 — Multi-device local ecosystem ◐ selective sync done; conflict resolution pending
+## M4 — Multi-device local ecosystem ✅ done
 
 **Why:** laptop ↔ phone sync without account/cloud is rare and valuable.
 
@@ -89,7 +89,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - Conflicts are surfaced and resolvable, not silently overwritten.
 - Sync health is visible on both devices.
 
-**Status:** LAN QR sync and login-page sync done; selective category sync added. Conflict resolution and cross-device status remain.
+**Status:** LAN QR sync, login-page sync, selective categories, active-model/inference snapshot status, conflict detection and local/remote resolution.
 
 **Positioning:** *One private workspace across all your devices.*
 
@@ -131,7 +131,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M7 — NEXUS Mesh Tier 1: LAN messaging ⬜
+## M7 — NEXUS Mesh Tier 1: LAN messaging ✅ done
 
 **Why:** no account, no phone number, no server — offline-first becomes lived experience.
 
@@ -148,6 +148,8 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - Two devices on the same Wi‑Fi can pair by QR and exchange encrypted messages with the internet disabled.
 - Queued messages deliver automatically when the peer reappears.
 - Delivery and read receipts work.
+
+**Status:** TCP LAN service on port 17891, QR secret pairing, AES-GCM messages, outbox/queued state, delivery states, contacts and chat UI.
 
 **Honest boundary:** this is local/LAN messaging only, not global offline messaging.
 
@@ -167,9 +169,9 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M10 — Performance and release hardening ⬜
+## M10 — Performance and release hardening ◐ benchmark matrix added
 
-**Scope:** real benchmark matrix (startup, idle, long history, many projects, large Markdown, images, active inference, repeated navigation, extended sessions), low-spec adaptations, signed Android release, Windows/macOS packaging.
+**Status:** `scripts/benchmark-matrix.sh` measures real startup/idle/peak RSS across repeated launches. Signed Android release, Windows/macOS packaging and full UI scenario matrix remain.
 
 ---
 

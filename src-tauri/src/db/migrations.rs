@@ -382,6 +382,43 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
         conn.execute_batch(SEED_V9)?;
         conn.pragma_update(None, "user_version", 9)?;
     }
+    if version < 14 {
+        conn.execute_batch(r#"
+            CREATE TABLE IF NOT EXISTS mesh_peers (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                device_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                address TEXT NOT NULL,
+                secret TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                last_seen TEXT
+            );
+            CREATE TABLE IF NOT EXISTS mesh_messages (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                peer_id TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                content TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'delivered',
+                created_at TEXT NOT NULL,
+                delivered_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_mesh_msgs ON mesh_messages(user_id, peer_id, created_at);
+            CREATE TABLE IF NOT EXISTS sync_conflicts (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                entity TEXT NOT NULL,
+                entity_id TEXT NOT NULL,
+                local_updated TEXT NOT NULL DEFAULT '',
+                remote_updated TEXT NOT NULL DEFAULT '',
+                remote_json TEXT NOT NULL DEFAULT '',
+                resolution TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL
+            );
+        "#)?;
+        conn.pragma_update(None, "user_version", 14)?;
+    }
     if version < 12 {
         conn.execute_batch("INSERT OR IGNORE INTO settings (scope,key,value) VALUES ('global','sync_conversations','1'),('global','sync_notes','1'),('global','sync_study','1'),('global','sync_sketches','1');")?;
         conn.pragma_update(None, "user_version", 12)?;

@@ -13,11 +13,13 @@ export default function ProfileView() {
   const [url, setUrl] = useState("");
   const [pulled, setPulled] = useState<number | null>(null);
   const [ledger, setLedger] = useState<{ id: string; kind: string; target: string; details: string; created_at: string }[]>([]);
+  const [conflicts, setConflicts] = useState<{ id: string; entity: string; entity_id: string; local_updated: string; remote_updated: string }[]>([]);
 
   async function load() {
     if (!token) return;
     try { setStatus(await api.syncStatus(token)); } catch { /* optional */ }
     try { setLedger(await api.privacyLedger(token, 60)); } catch { /* optional */ }
+    try { setConflicts(await api.listSyncConflicts(token)); } catch { /* optional */ }
   }
   useEffect(() => { void load(); }, [token]);
 
@@ -96,6 +98,21 @@ export default function ProfileView() {
             </div>)}
           </div>
         </section>
+
+        {conflicts.length > 0 && <section className="mt-9">
+          <SectionHeader eyebrow="SYNC" title="Conflicts" />
+          <div className="divide-y divide-[var(--line-soft)] border-y border-[var(--line)]">
+            {conflicts.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-3 py-3">
+              <span className="text-[12px] font-medium">{c.entity} · {c.entity_id.slice(0, 8)}</span>
+              <span className="t-micro">LOCAL {new Date(c.local_updated).toLocaleString()}</span>
+              <span className="t-micro">REMOTE {new Date(c.remote_updated).toLocaleString()}</span>
+              <div className="ml-auto flex gap-1.5">
+                <Button size="sm" onClick={async () => { await api.resolveSyncConflict(token!, c.id, "local"); setConflicts((all) => all.filter((x) => x.id !== c.id)); }}>Keep local</Button>
+                <Button size="sm" variant="primary" onClick={async () => { await api.resolveSyncConflict(token!, c.id, "remote"); setConflicts((all) => all.filter((x) => x.id !== c.id)); }}>Use remote</Button>
+              </div>
+            </div>)}
+          </div>
+        </section>}
 
         <section className="mt-9">
           <SectionHeader eyebrow="ACCOUNTABILITY" title="Privacy Ledger" />
