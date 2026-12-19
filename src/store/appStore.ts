@@ -227,9 +227,25 @@ export const useApp = create<AppStore>((set, get) => ({
   },
 
   setModel: async (id) => {
+    const model = get().models.find((m) => m.id === id);
     set({ selectedModelId: id });
     const { token, currentId } = get();
-    if (token && currentId) await api.setConversationMeta(token, currentId, undefined, undefined, id).catch(() => undefined);
+    if (!token || !model) return;
+    // Selecting a model installs it automatically — no trip to Model Management.
+    if (!model.installed && model.is_local && model.capabilities && !model.capabilities.includes("embedding")) {
+      set({ toast: { message: `Installing ${model.display_name}…`, tone: "info" } });
+      try {
+        await api.pullModel(token, model.name, model.size_bytes, false, (ev) => {
+          if (ev.kind === "status") set({ toast: { message: ev.text, tone: "info" } });
+        });
+        await get().refreshModels();
+        set({ toast: { message: `${model.display_name} is ready`, tone: "success" } });
+      } catch (e) {
+        set({ toast: { message: String(e), tone: "error" } });
+        return;
+      }
+    }
+    if (currentId) await api.setConversationMeta(token, currentId, undefined, undefined, id).catch(() => undefined);
   },
 
   setMode: async (mode) => {

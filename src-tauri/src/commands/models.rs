@@ -47,6 +47,28 @@ fn available_ram_gb() -> f64 {
     0.0
 }
 
+/// Every model shown in chat gets a NEXUS product name, never a raw HF/Ollama tag.
+fn nexus_display_name(name: &str, family: &str, caps: &[String], size_bytes: i64) -> String {
+    let n = name.to_lowercase();
+    if n.contains("embed") { return "NEXUS Embed".into(); }
+    if n.contains("qwen2.5vl") || n.contains("qwen2-vl") { return if n.contains("7b") { "NEXUS Vision VL Pro".into() } else { "NEXUS Vision VL".into() }; }
+    if n.contains("qwen2.5-coder") || n.contains("qwen-coder") { return if n.contains("14b") { "NEXUS Coder Max".into() } else if n.contains("7b") { "NEXUS Coder Pro".into() } else if n.contains("0.5b") { "NEXUS Code Mini".into() } else { "NEXUS Code".into() }; }
+    if n.contains("qwen3.5") { return "NEXUS 1.5".into(); }
+    if n.contains("qwen3") { return if n.contains("32b") { "NEXUS 3.0 Max".into() } else if n.contains("14b") { "NEXUS 3.0 Pro".into() } else if n.contains("8b") { "NEXUS 3.0 Flash".into() } else if n.contains("0.6b") { "NEXUS 1.0 Micro".into() } else { "NEXUS 3.0".into() }; }
+    if n.contains("qwen2.5") { return if n.contains("14b") { "NEXUS 1.0 Pro".into() } else if n.contains("7b") { "NEXUS 1.0 Plus".into() } else { "NEXUS 1.0".into() }; }
+    if n.contains("gemma3") { return if n.contains("12b") { "NEXUS Vision 12B".into() } else if n.contains("4b") { "NEXUS Vision 4B".into() } else { "NEXUS Vision Mini".into() }; }
+    if n.contains("llava") { return if n.contains("13b") { "NEXUS Vision Pro".into() } else { "NEXUS Vision".into() }; }
+    if n.contains("llama3.2") { return if n.contains("3b") { "NEXUS Llama".into() } else { "NEXUS Llama Mini".into() }; }
+    if n.contains("deepseek-r1") { return if n.contains("7b") { "NEXUS Reason Pro".into() } else if n.contains("8b") { "NEXUS Reason 8B".into() } else { "NEXUS Reason".into() }; }
+    if n.contains("smollm") { return "NEXUS Smol".into(); }
+    if n.contains("mistral") { return "NEXUS Mistral".into(); }
+    if n.contains("phi") { return "NEXUS Reasoning Mini".into(); }
+    if n.contains("granite") { return "NEXUS Granite".into(); }
+    let gb = size_bytes as f64 / 1e9;
+    if caps.iter().any(|c| c == "vision") { format!("NEXUS Vision {} {:.0}B", if family.is_empty() { "Local" } else { family }, gb.max(1.0)) }
+    else { format!("NEXUS {} {:.0}B", if family.is_empty() { "Local" } else { family }, gb.max(1.0)) }
+}
+
 fn capabilities_for(name: &str) -> Vec<String> {
     let n = name.to_lowercase();
     let vision = ["vl", "llava", "vision", "pixtral", "internvl", "gemma3", "qwen2.5-vl", "bakllava"];
@@ -107,7 +129,7 @@ pub async fn discover_models(state: State<'_, AppState>, token: String) -> Resul
                         found.push(ModelInfo {
                             id: format!("ollama:{name}"),
                             name: name.clone(),
-                            display_name: name.clone(),
+                            display_name: nexus_display_name(&name, &family, &caps, size),
                             provider_id: "ollama".into(),
                             family,
                             context_window: 8192,
@@ -134,17 +156,18 @@ pub async fn discover_models(state: State<'_, AppState>, token: String) -> Resul
                     for item in data {
                         let name = item.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         if name.is_empty() { continue; }
+                        let size = item.get("size").and_then(|v| v.as_u64()).unwrap_or(0) as i64;
                         found.push(ModelInfo {
                             id: format!("llamacpp:{name}"),
                             name: name.clone(),
-                            display_name: name.clone(),
+                            display_name: nexus_display_name(&name, "gguf", &capabilities_for(&name), size),
                             provider_id: "llamacpp".into(),
                             family: "gguf".into(),
                             context_window: 8192,
                             capabilities: capabilities_for(&name),
                             is_local: true,
                             installed: true,
-                            size_bytes: item.get("size").and_then(|v| v.as_u64()).unwrap_or(0) as i64,
+                            size_bytes: size,
                             quant: "GGUF".into(),
                             params_json: "{}".into(),
                             description: "llama.cpp server model".into(),

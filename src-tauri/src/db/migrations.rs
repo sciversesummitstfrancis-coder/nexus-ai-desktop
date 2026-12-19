@@ -224,6 +224,23 @@ CREATE INDEX IF NOT EXISTS idx_project_files ON project_files(project_id);
 
 /// Curated NEXUS-branded model catalog. `name` is the real Ollama tag;
 /// `display_name` is the product-facing identity.
+const SEED_V9: &str = r#"
+INSERT OR IGNORE INTO models (id,name,display_name,provider_id,family,context_window,capabilities,is_local,installed,size_bytes,quant,params_json,description,updated_at) VALUES
+ ('ollama:qwen3:8b','qwen3:8b','NEXUS 3.0 Flash','ollama','qwen3',32768,'["text"]',1,0,5200000000,'Q4_K_M','{}','Qwen3 8B — strong balanced local model',''),
+ ('ollama:qwen3:14b','qwen3:14b','NEXUS 3.0 Pro','ollama','qwen3',32768,'["text"]',1,0,9000000000,'Q4_K_M','{}','Qwen3 14B — high-capacity local model',''),
+ ('ollama:qwen3:32b','qwen3:32b','NEXUS 3.0 Max','ollama','qwen3',32768,'["text"]',1,0,20000000000,'Q4_K_M','{}','Qwen3 32B — large, needs 16GB+ RAM',''),
+ ('ollama:qwen2.5-coder:7b','qwen2.5-coder:7b','NEXUS Coder Pro','ollama','qwen2',32768,'["text"]',1,0,4700000000,'Q4_K_M','{}','Qwen2.5 Coder 7B',''),
+ ('ollama:qwen2.5-coder:14b','qwen2.5-coder:14b','NEXUS Coder Max','ollama','qwen2',32768,'["text"]',1,0,9000000000,'Q4_K_M','{}','Qwen2.5 Coder 14B',''),
+ ('ollama:qwen2.5vl:3b','qwen2.5vl:3b','NEXUS Vision VL','ollama','qwen2vl',32768,'["text","vision"]',1,0,2200000000,'Q4_K_M','{}','Qwen2.5-VL 3B vision-language',''),
+ ('ollama:qwen2.5vl:7b','qwen2.5vl:7b','NEXUS Vision VL Pro','ollama','qwen2vl',32768,'["text","vision"]',1,0,4700000000,'Q4_K_M','{}','Qwen2.5-VL 7B vision-language',''),
+ ('ollama:llama3.2:1b','llama3.2:1b','NEXUS Llama Mini','ollama','llama',32768,'["text"]',1,0,800000000,'Q4_K_M','{}','Llama 3.2 1B',''),
+ ('ollama:llama3.2:3b','llama3.2:3b','NEXUS Llama','ollama','llama',32768,'["text"]',1,0,2000000000,'Q4_K_M','{}','Llama 3.2 3B',''),
+ ('ollama:smollm2:1.7b','smollm2:1.7b','NEXUS Smol','ollama','smollm',32768,'["text"]',1,0,1100000000,'Q4_K_M','{}','SmolLM2 1.7B',''),
+ ('ollama:deepseek-r1:8b','deepseek-r1:8b','NEXUS Reason 8B','ollama','deepseek',32768,'["text"]',1,0,5200000000,'Q4_K_M','{}','DeepSeek-R1 distilled 8B',''),
+ ('ollama:gemma3:12b','gemma3:12b','NEXUS Vision 12B','ollama','gemma3',32768,'["text","vision"]',1,0,7800000000,'Q4_K_M','{}','Gemma 3 12B vision',''),
+ ('ollama:granite3.3:2b','granite3.3:2b','NEXUS Granite','ollama','granite',32768,'["text"]',1,0,1500000000,'Q4_K_M','{}','IBM Granite 3.3 2B','');
+"#;
+
 const SEED_V8: &str = r#"
 INSERT OR IGNORE INTO models (id,name,display_name,provider_id,family,context_window,capabilities,is_local,installed,size_bytes,quant,params_json,description,updated_at) VALUES
  ('ollama:qwen3:0.6b','qwen3:0.6b','NEXUS 1.0 Micro','ollama','qwen3',32768,'["text"]',1,0,520000000,'Q4_K_M','{}','Tiny fully local model',''),
@@ -360,6 +377,10 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
     if version < 8 {
         conn.execute_batch(SEED_V8)?;
         conn.pragma_update(None, "user_version", 8)?;
+    }
+    if version < 9 {
+        conn.execute_batch(SEED_V9)?;
+        conn.pragma_update(None, "user_version", 9)?;
     }
     Ok(())
 }

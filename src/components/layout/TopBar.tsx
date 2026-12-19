@@ -51,7 +51,7 @@ export function TopBar({ onOpenMobile }: { onOpenMobile: () => void }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent className="max-h-[420px] w-[320px] overflow-y-auto">
             <p className="t-micro px-2.5 py-2">Local models</p>
-            {models.filter((m) => m.is_local && m.installed && !m.capabilities.includes("embedding")).map((m) => (
+            {models.filter((m) => m.is_local && !m.capabilities.includes("embedding")).map((m) => (
               <DropdownMenuItem key={m.id} onSelect={() => setModel(m.id)} className="justify-between">
                 <span className="truncate">{m.display_name}</span>
                 <span className="flex items-center gap-2">{m.capabilities.includes("vision") && <span className="font-mono text-[9px] tracking-wider text-[var(--cyan)]">VISION</span>}{m.id === selectedModelId && <Check size={13} className="text-[var(--primary)]" />}</span>

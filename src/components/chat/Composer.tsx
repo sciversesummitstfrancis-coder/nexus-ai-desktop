@@ -190,7 +190,7 @@ export function Composer() {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-60">
-                {models.filter((m) => m.installed).map((m) => (
+                {models.filter((m) => (m.is_local || m.installed) && !m.capabilities.includes("embedding")).map((m) => (
                   <DropdownMenuItem key={m.id} onSelect={() => setModel(m.id)} className="justify-between">
                     <span className="truncate">{m.display_name}</span>
                     <span className="flex items-center gap-1.5">
