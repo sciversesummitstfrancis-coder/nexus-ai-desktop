@@ -382,5 +382,36 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
         conn.execute_batch(SEED_V9)?;
         conn.pragma_update(None, "user_version", 9)?;
     }
+    if version < 11 {
+        conn.execute_batch(r#"
+            CREATE TABLE IF NOT EXISTS inference_traces (
+                id TEXT PRIMARY KEY,
+                message_id TEXT,
+                conversation_id TEXT NOT NULL,
+                model_id TEXT,
+                provider TEXT NOT NULL DEFAULT '',
+                provider_path TEXT NOT NULL DEFAULT 'local',
+                system_prompt TEXT NOT NULL DEFAULT '',
+                prompt_messages_json TEXT NOT NULL DEFAULT '[]',
+                context_tokens INTEGER NOT NULL DEFAULT 0,
+                ttft_ms INTEGER NOT NULL DEFAULT 0,
+                elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                completion_tokens INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_trace_conv ON inference_traces(conversation_id, created_at DESC);
+            CREATE TABLE IF NOT EXISTS privacy_events (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                target TEXT NOT NULL DEFAULT '',
+                details TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_privacy_user ON privacy_events(user_id, created_at DESC);
+        "#)?;
+        conn.pragma_update(None, "user_version", 11)?;
+    }
     Ok(())
 }

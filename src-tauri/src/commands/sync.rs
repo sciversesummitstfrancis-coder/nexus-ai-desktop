@@ -113,6 +113,7 @@ pub fn start_lan_sync(state: State<'_, AppState>, token: String) -> Result<Strin
             }
         }
     });
+    crate::commands::trace::record_privacy(&state, &user.id, "lan_sync_started", &format!("port {PORT}"), "Local-network snapshot server enabled");
     let url = format!("http://{}:{}/snapshot?token={}", lan_ip(), PORT, secret);
     *state.sync.url.lock().unwrap() = url.clone();
     *state.sync.token.lock().unwrap() = secret;
@@ -200,6 +201,7 @@ async fn fetch_payload(url: &str) -> Result<serde_json::Value, String> {
 pub async fn pull_sync(state: State<'_, AppState>, token: String, url: String) -> Result<i64, String> {
     let user = require_user(&state, &token)?;
     let v = fetch_payload(&url).await?;
+    crate::commands::trace::record_privacy(&state, &user.id, "sync_received", &url.split('?').next().unwrap_or("lan"), "Workspace snapshot imported over LAN");
     apply_sync(&state, &user.id, &v)
 }
 
@@ -232,6 +234,7 @@ pub async fn sync_login(
         }
     };
     if !security::verify_password(&password, &hash) { return Err("Invalid username or password".into()); }
+    crate::commands::trace::record_privacy(&state, &user_id, "sync_login", url.split('?').next().unwrap_or("lan"), "Device authenticated from laptop snapshot");
     apply_sync(&state, &user_id, &v)?;
     let token = security::random_token();
     let expires = (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);

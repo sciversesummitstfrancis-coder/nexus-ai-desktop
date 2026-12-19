@@ -352,7 +352,13 @@ pub async fn chat_stream(
         id
     };
 
-    let (images, text_context) = process_attachments(&state, &conversation_id, &user_message_id, attachments.unwrap_or_default(), model.capabilities.iter().any(|c| c == "vision"), &on_event)?;
+    let attachment_inputs = attachments.unwrap_or_default();
+    let attachment_names: Vec<String> = attachment_inputs.iter().map(|a| a.name.clone()).collect();
+    let (images, text_context) = process_attachments(&state, &conversation_id, &user_message_id, attachment_inputs, model.capabilities.iter().any(|c| c == "vision"), &on_event)?;
+    if !attachment_names.is_empty() {
+        crate::commands::trace::record_privacy(&state, &user.id, "local_file_processed", &conversation_id,
+            &format!("{} attachment(s) processed locally: {}", attachment_names.len(), attachment_names.join(", ")));
+    }
 
     let mut system = format!("{}\n\n{}", mode_instructions(&conv_mode), conv_instructions);
     if !conv_mode.is_empty() && conv_instructions.is_empty() { /* mode already included */ }
@@ -528,21 +534,33 @@ pub async fn chat_stream(
         other => return Err(format!("Unsupported provider kind: {other}")),
     }
 
+    let prompt_tokens: i64 = messages.iter().map(|m| (m.content.len() / 4) as i64).sum();
+    let completion_tokens = (full.len() / 4) as i64;
+    let elapsed_ms = started.elapsed().as_millis() as i64;
     let assistant_id = {
         let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
         let id = insert_message(&db, &conversation_id, "assistant", &full, Some(&model.id))?;
-        let tokens = (full.len() / 4) as i64;
-        let _ = db.conn.execute("UPDATE users SET usage_used_tokens=usage_used_tokens+?1 WHERE id=?2", rusqlite::params![tokens, user.id]);
+        let _ = db.conn.execute("UPDATE users SET usage_used_tokens=usage_used_tokens+?1 WHERE id=?2", rusqlite::params![completion_tokens, user.id]);
         let _ = db.conn.execute("UPDATE conversations SET updated_at=?1 WHERE id=?2", rusqlite::params![now(), conversation_id]);
-        let prompt_tokens: i64 = messages.iter().map(|m| (m.content.len() / 4) as i64).sum();
         let _ = db.conn.execute(
             "INSERT INTO inference_stats (id,conversation_id,model_id,prompt_tokens,completion_tokens,elapsed_ms,ttft_ms,created_at)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
-            rusqlite::params![uuid::Uuid::new_v4().to_string(), conversation_id, model.id, prompt_tokens, tokens,
-                started.elapsed().as_millis() as i64, ttft_ms, now()],
+            rusqlite::params![uuid::Uuid::new_v4().to_string(), conversation_id, model.id, prompt_tokens, completion_tokens,
+                elapsed_ms, ttft_ms, now()],
         );
         id
     };
+    let system_prompt = messages.first().map(|m| m.content.as_str()).unwrap_or("");
+    crate::commands::trace::record_trace(
+        &state, &assistant_id, &conversation_id, &model.id, &provider.name, model.is_local,
+        system_prompt, &messages, context, prompt_tokens, completion_tokens, ttft_ms, elapsed_ms,
+    );
+    crate::commands::trace::record_privacy(
+        &state, &user.id,
+        if model.is_local { "local_inference" } else { "cloud_inference" },
+        &provider.name,
+        &format!("{} · {} · {} prompt tokens · {} completion tokens", model.display_name, if model.is_local { "on-device" } else { "remote provider" }, prompt_tokens, completion_tokens),
+    );
     if stopped { let _ = on_event.send(StreamEvent { kind: "status".into(), text: "Generation stopped".into(), model_id: None, message_id: None }); }
     let _ = on_event.send(StreamEvent { kind: "done".into(), text: String::new(), model_id: Some(model.id.clone()), message_id: Some(assistant_id) });
     audit(&state, Some(&user), "INFERENCE", &model.id, &format!("tokens={}", full.len() / 4), true);

@@ -237,3 +237,11 @@ export interface Sketch { id: string; project_id: string | null; name: string; d
 export interface StudyPackResult { cards: number; questions: number; deadlines: number; mindmap: string; }
 
 export interface SyncStatus { running: boolean; url: string; token: string; }
+
+export interface PromptTrace {
+  id: string; message_id: string | null; conversation_id: string; model_id: string | null;
+  provider: string; provider_path: string; system_prompt: string; prompt_messages_json: string;
+  context_tokens: number; ttft_ms: number; elapsed_ms: number; prompt_tokens: number;
+  completion_tokens: number; created_at: string;
+}
+export interface PrivacyEvent { id: string; user_id: string; kind: string; target: string; details: string; created_at: string; }

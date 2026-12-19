@@ -13,6 +13,7 @@ pub mod projects;
 pub mod study;
 pub mod integrations;
 pub mod sync;
+pub mod trace;
 
 use crate::db::models::{now, AuditLog, User};
 use crate::security;

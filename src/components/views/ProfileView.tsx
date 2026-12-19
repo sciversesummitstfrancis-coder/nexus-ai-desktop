@@ -12,10 +12,12 @@ export default function ProfileView() {
   const [qr, setQr] = useState("");
   const [url, setUrl] = useState("");
   const [pulled, setPulled] = useState<number | null>(null);
+  const [ledger, setLedger] = useState<{ id: string; kind: string; target: string; details: string; created_at: string }[]>([]);
 
   async function load() {
     if (!token) return;
     try { setStatus(await api.syncStatus(token)); } catch { /* optional */ }
+    try { setLedger(await api.privacyLedger(token, 60)); } catch { /* optional */ }
   }
   useEffect(() => { void load(); }, [token]);
 
@@ -75,6 +77,20 @@ export default function ProfileView() {
             <div className="mt-6 flex items-center gap-2 border-t border-[var(--line)] pt-4"><Smartphone size={13} className="text-[var(--cyan)]" /><span className="t-caption">Sync is local-network only. No account or internet required.</span></div>
           </section>
         )}
+
+        <section className="mt-9">
+          <SectionHeader eyebrow="ACCOUNTABILITY" title="Privacy Ledger" />
+          <p className="t-caption mb-4">Every local inference, cloud request, document extraction and LAN sync event — with no keys or credentials stored.</p>
+          {ledger.length === 0 ? <p className="text-[12px] text-[var(--muted)] py-6">No events recorded yet.</p> : (
+            <div className="divide-y divide-[var(--line-soft)] border-y border-[var(--line)]">
+              {ledger.map((e) => <div key={e.id} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="t-num w-20 text-[10px] text-[var(--primary)]">{e.kind.replaceAll("_", " ")}</span>
+                <span className="min-w-0 flex-1 text-[11.5px] text-[var(--ink-2)] truncate" title={e.details}>{e.details || e.target}</span>
+                <span className="t-micro">{new Date(e.created_at).toLocaleString()}</span>
+              </div>)}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

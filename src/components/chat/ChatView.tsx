@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, GitBranch, Menu, MoreHorizontal, Pencil, Pin, Search } from "lucide-react";
+import { Download, GitBranch, Menu, MoreHorizontal, Pencil, Pin, ScanEye, Search } from "lucide-react";
 import {
   Button, Dialog, DialogClose, DialogContent, DropdownMenu, DropdownMenuContent,
   DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, IconButton, Input, Tooltip,
@@ -9,7 +9,7 @@ import { Composer } from "@/components/chat/Composer";
 import { api } from "@/lib/ipc";
 import { cn, relativeTime } from "@/lib/utils";
 import { useApp } from "@/store/appStore";
-import type { InferenceStat, Message } from "@/types";
+import type { InferenceStat, Message, PromptTrace } from "@/types";
 
 const SUGGESTIONS = [
   { title: "Explain a concept", text: "Explain how transform memory works in plain language, with an analogy." },
@@ -22,18 +22,23 @@ export function ChatView({ onOpenMobile }: { onOpenMobile: () => void }) {
   const {
     messages, streamText, streaming, currentId, conversations, selectedModelId,
     models, projects, setView, showToast, notices, network, hasMoreMessages,
-    loadEarlierMessages, lowSpec,
+    loadEarlierMessages, lowSpec, resources, refreshResources,
   } = useApp();
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const [exportContent, setExportContent] = useState<string | null>(null);
   const [stats, setStats] = useState<InferenceStat[]>([]);
+  const [trace, setTrace] = useState<PromptTrace | null>(null);
+  const [traceOpen, setTraceOpen] = useState(false);
 
   useEffect(() => {
     const token = useApp.getState().token;
     if (!currentId || !token) return;
     void api.inferenceStats(token, currentId, 1).then(setStats).catch(() => setStats([]));
-  }, [messages.length, currentId]);
+    void refreshResources();
+    const assistant = [...messages].reverse().find((m) => m.role === "assistant");
+    if (assistant) void api.getPromptTrace(token, assistant.id).then(setTrace).catch(() => setTrace(null));
+  }, [messages.length, currentId, refreshResources]);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
 
@@ -141,6 +146,9 @@ export function ChatView({ onOpenMobile }: { onOpenMobile: () => void }) {
         {conv?.pinned && <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[var(--primary)]"><Pin size={10} /> PINNED</span>}
         {currentId && (
           <>
+            {trace && <Tooltip content="Inspect this response">
+              <IconButton label="Inspect response" onClick={() => setTraceOpen(true)}><ScanEye size={14} /></IconButton>
+            </Tooltip>}
             <Tooltip content="Branch from latest">
               <IconButton label="Branch" onClick={() => messages.length && void branch(messages[messages.length - 1].id)}>
                 <GitBranch size={14} />
@@ -170,7 +178,9 @@ export function ChatView({ onOpenMobile }: { onOpenMobile: () => void }) {
         </span>
         <span className="t-micro">{model ? `${model.display_name} · ${(model.context_window / 1024).toFixed(0)}K · ${model.quant || "GGUF"}` : "NO MODEL SELECTED"}</span>
         <span className="t-micro">STATE <span className={streaming ? "text-[var(--primary)]" : "text-[var(--muted)]"}>{streaming ? "STREAMING" : "IDLE"}</span></span>
-        {stats[0] && <span className="t-micro">{stats[0].completion_tokens} OUT · {stats[0].elapsed_ms} MS · TTFT {stats[0].ttft_ms} MS</span>}
+        {stats[0] && <span className="t-micro">{stats[0].completion_tokens} OUT · {stats[0].elapsed_ms} MS · TTFT {stats[0].ttft_ms} MS · {stats[0].elapsed_ms > 0 ? ((stats[0].completion_tokens / (stats[0].elapsed_ms / 1000))).toFixed(1) : "0"} TOK/S · {stats[0].prompt_tokens} IN</span>}
+        {trace && <span className="t-micro">{trace.context_tokens} CTX · {trace.provider_path.toUpperCase()} PATH</span>}
+        {resources?.model_memory[0] && <span className="t-micro">MODEL MEM {resources.model_memory[0].size_gb.toFixed(2)} GB</span>}
         {conv?.parent_conversation_id && <button onClick={() => useApp.getState().openConversation(conv.parent_conversation_id!)} className="t-micro text-[var(--primary)]">↳ BRANCHED</button>}
         <span className={cn("t-micro ml-auto", network?.online === false ? "text-[var(--amber)]" : "text-[var(--faint)]")}>
           {network?.online === false ? "OFFLINE CAPABLE" : "CONNECTED"}
@@ -308,6 +318,40 @@ export function ChatView({ onOpenMobile }: { onOpenMobile: () => void }) {
             </Button>
             <DialogClose asChild><Button variant="primary">Done</Button></DialogClose>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Inspectable inference trace */}
+      <Dialog open={traceOpen} onOpenChange={setTraceOpen}>
+        <DialogContent title="Inspect this response" description="Exact prompt assembly, timing and token accounting from the Rust backend." className="w-[min(760px,94vw)]">
+          {trace && <>
+            <div className="mb-5 grid grid-cols-2 gap-3 border-y border-[var(--line)] py-4 sm:grid-cols-4">
+              {[
+                ["TTFT", `${trace.ttft_ms} ms`], ["TOTAL", `${trace.elapsed_ms} ms`],
+                ["PROMPT", `${trace.prompt_tokens} tok`], ["OUTPUT", `${trace.completion_tokens} tok`],
+              ].map(([k, v]) => <div key={k}><p className="t-micro">{k}</p><p className="t-num mt-1 text-[15px]">{v}</p></div>)}
+            </div>
+            <div className="mb-4 flex flex-wrap gap-4 text-[11px] text-[var(--muted)]">
+              <span>{trace.provider_path.toUpperCase()} PATH · {trace.provider}</span>
+              <span>{trace.context_tokens} CONTEXT TOKENS</span>
+              <span>{new Date(trace.created_at).toLocaleString()}</span>
+            </div>
+            <p className="t-label mb-2">System prompt</p>
+            <pre className="max-h-40 overflow-auto border border-[var(--line)] bg-[var(--bg)] p-3 font-mono text-[10.5px] whitespace-pre-wrap">{trace.system_prompt}</pre>
+            <p className="t-label mb-2 mt-4">Prompt messages</p>
+            <div className="max-h-56 space-y-2 overflow-auto">
+              {(() => {
+                try {
+                  const parsed: { role: string; content: string }[] = JSON.parse(trace.prompt_messages_json);
+                  return parsed.map((m, i) => <div key={i} className="border-l border-[var(--primary)] pl-3"><p className="t-micro">{String(i + 1).padStart(2, "0")} / {m.role}</p><p className="mt-1 text-[11.5px] text-[var(--ink-2)] whitespace-pre-wrap">{m.content.length > 1200 ? `${m.content.slice(0, 1200)}…` : m.content}</p></div>);
+                } catch { return <p className="t-caption">Trace payload unavailable.</p>; }
+              })()}
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="ghost" onClick={async () => { if (!currentId) return; try { const json = await api.exportTrace(useApp.getState().token!, currentId); const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = `nexus-trace-${currentId.slice(0, 8)}.json`; a.click(); URL.revokeObjectURL(a.href); showToast("Trace exported", "success"); } catch (e) { showToast(String(e), "error"); } }}>Export trace JSON</Button>
+              <DialogClose asChild><Button variant="primary">Done</Button></DialogClose>
+            </div>
+          </>}
         </DialogContent>
       </Dialog>
     </div>

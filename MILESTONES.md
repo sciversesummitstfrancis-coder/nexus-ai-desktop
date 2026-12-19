@@ -6,7 +6,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M1 — Inspectable inference + Privacy Ledger ✅ planned first
+## M1 — Inspectable inference + Privacy Ledger ✅ done
 
 **Why:** cheapest, most distinctive, reinforces the existing System Telemetry design benchmark.
 
@@ -21,6 +21,8 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - A user can open any assistant message and see the exact prompt, timing and token accounting.
 - A user can export a JSON trace for a conversation.
 - A user can see a ledger of every outbound provider call.
+
+**Status:** implemented — `inference_traces` + `privacy_events`, inspect dialog in chat, Privacy Ledger in Profile, JSON trace export.
 
 **Positioning:** *AI you can inspect, not just trust.*
 
