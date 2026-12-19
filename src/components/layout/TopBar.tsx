@@ -13,6 +13,7 @@ const VIEW_LABELS: Record<View, string> = {
   study: "Study",
   graph: "Knowledge Graph",
   mesh: "Mesh",
+  messages: "Messages",
   profile: "Profile",
   memories: "Library",
   models: "AI Models",

@@ -22,6 +22,7 @@ const StudyView = lazy(() => import("@/components/views/StudyView"));
 const ProfileView = lazy(() => import("@/components/views/ProfileView"));
 const GraphView = lazy(() => import("@/components/views/GraphView"));
 const MeshView = lazy(() => import("@/components/views/MeshView"));
+const MessagesView = lazy(() => import("@/components/views/MessagesView"));
 
 function PageFallback() {
   return (
@@ -107,6 +108,7 @@ export default function App() {
             {view === "profile" && <ProfileView />}
             {view === "graph" && <GraphView />}
             {view === "mesh" && <MeshView />}
+            {view === "messages" && <MessagesView />}
           </Suspense>
         </div>
       </main>

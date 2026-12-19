@@ -84,7 +84,7 @@ export interface BenchmarkSnapshot {
 }
 export interface AuditLog { id: string; user_id: string | null; action: string; target: string; details: string; success: boolean; created_at: string; }
 export interface StorageInfo { data_dir: string; database_bytes: number; uploads_bytes: number; }
-export type View = "chat" | "models" | "plugins" | "settings" | "admin" | "projects" | "memories" | "search" | "system" | "study" | "profile" | "graph" | "mesh";
+export type View = "chat" | "models" | "plugins" | "settings" | "admin" | "projects" | "memories" | "search" | "system" | "study" | "profile" | "graph" | "mesh" | "messages";
 export const CHAT_MODES = [
   { id: "general", label: "General Assistant", description: "Everyday help, reasoning and questions" },
   { id: "coding", label: "Coding Assistant", description: "Correct, minimal code with clear trade-offs" },

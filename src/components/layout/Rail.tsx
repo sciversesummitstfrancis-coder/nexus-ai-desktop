@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Bot, FolderOpen, LayoutGrid, MessageSquare, Plug, Search, Settings, Shield } from "lucide-react";
+import { Activity, BookOpen, Bot, FolderOpen, LayoutGrid, MessageSquare, Plug, Search, Settings, Shield, Wifi } from "lucide-react";
 import { Avatar, Tooltip } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/store/appStore";
@@ -14,7 +14,8 @@ const ITEMS: { id: View; label: string; icon: React.ReactNode }[] = [
   { id: "system", label: "System telemetry", icon: <Activity size={18} /> },
   { id: "study", label: "Study", icon: <BookOpen size={18} /> },
   { id: "graph", label: "Knowledge graph", icon: <Activity size={18} /> },
-  { id: "mesh", label: "NEXUS Mesh", icon: <MessageSquare size={18} /> },
+  { id: "messages", label: "Messages", icon: <MessageSquare size={18} /> },
+  { id: "mesh", label: "Mesh settings", icon: <Wifi size={18} /> },
 ];
 
 export function Rail() {

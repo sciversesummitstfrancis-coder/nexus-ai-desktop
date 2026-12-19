@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Activity, Archive, BookOpen, Bot, ChevronDown, FolderOpen, LayoutGrid, LogOut, MessageSquare,
+  Activity, Archive, BookOpen, Bot, ChevronDown, FolderOpen, LayoutGrid, LogOut, MessageSquare, Wifi,
   MoreHorizontal, Pencil, Pin, Plug, Plus, Search, Settings, Shield, Trash2, UserRound, X,
 } from "lucide-react";
 import {
@@ -23,7 +23,8 @@ const NAV: { id: View; label: string; icon: React.ReactNode; group: string }[] =
   { id: "system", label: "System telemetry", icon: <Activity size={15} />, group: "SYSTEM" },
   { id: "study", label: "Study", icon: <BookOpen size={15} />, group: "ORGANIZE" },
   { id: "graph", label: "Knowledge graph", icon: <Activity size={15} />, group: "ORGANIZE" },
-  { id: "mesh", label: "NEXUS Mesh", icon: <MessageSquare size={15} />, group: "ORGANIZE" },
+  { id: "messages", label: "Messages", icon: <MessageSquare size={15} />, group: "ORGANIZE" },
+  { id: "mesh", label: "Mesh settings", icon: <Wifi size={15} />, group: "SYSTEM" },
 ];
 
 export function Sidebar({ mobileOpen, onCloseMobile }: { mobileOpen: boolean; onCloseMobile: () => void }) {
