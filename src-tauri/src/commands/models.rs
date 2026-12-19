@@ -93,8 +93,13 @@ pub async fn discover_models(state: State<'_, AppState>, token: String) -> Resul
                 if let Some(models) = json.get("models").and_then(|v| v.as_array()) {
                     for item in models {
                         let name = item.get("name").or_else(|| item.get("model")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                        if name.is_empty() || name.to_lowercase().contains("embed") { continue; }
-                        // Embedding models cannot generate chat completions.
+                        if name.is_empty() { continue; }
+                        // Use Ollama's declared capabilities when present; fall back to name heuristics.
+                        let declared: Vec<String> = item.get("capabilities").and_then(|v| v.as_array())
+                            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
+                        if declared.iter().any(|c| c.contains("embed")) || name.to_lowercase().contains("embed") { continue; }
+                        let mut caps: Vec<String> = vec!["text".into()];
+                        if declared.iter().any(|c| c.contains("vision")) || capabilities_for(&name).iter().any(|c| c == "vision") { caps.push("vision".into()); }
                         let details = item.get("details");
                         let family = details.and_then(|d| d.get("family")).and_then(|v| v.as_str()).unwrap_or("").to_string();
                         let quant = details.and_then(|d| d.get("quantization_level")).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -106,7 +111,7 @@ pub async fn discover_models(state: State<'_, AppState>, token: String) -> Resul
                             provider_id: "ollama".into(),
                             family,
                             context_window: 8192,
-                            capabilities: capabilities_for(&name),
+                            capabilities: caps,
                             is_local: true,
                             installed: true,
                             size_bytes: size,

@@ -112,7 +112,7 @@ export function ModelsView() {
   }, [models]);
 
   return (
-    <div className="h-full overflow-y-auto p-6 sm:p-9">
+    <div className="h-full overflow-y-auto p-4 sm:p-9">
       <div className="mx-auto max-w-[1060px]">
         <PageHeader
           eyebrow="Workstation / Inventory"
@@ -291,6 +291,7 @@ export function ModelsView() {
                           label="Set default"
                           className={isDefault ? "text-[var(--primary)]" : undefined}
                           onClick={async () => {
+                            if (!m.installed || m.capabilities.includes("embedding")) { showToast("Install a chat-capable model first", "error"); return; }
                             await api.setDefaultModel(token!, m.id);
                             await refreshAll();
                             showToast("Default model updated", "success");

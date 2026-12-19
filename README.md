@@ -45,6 +45,16 @@ This is the design benchmark for the whole product. It reports only real measure
 
 Administration is a console, not a card grid. Large tabular figures sit under hairlines, users appear in a dense ledger with avatars, role selectors, usage meters and status dots, and the right column holds system health, activity and storage. Tabs cover users, providers, plugins, audit log and sessions. Every privileged action is re-validated in Rust and written to the audit trail.
 
+### Mobile
+
+![NEXUS AI mobile conversation](docs/screenshots/mobile-chat.png)
+
+The same workstation adapts to a phone: the rail collapses into a menu, the transcript keeps a readable measure, code blocks scroll horizontally, and the composer wraps its controls without overflow.
+
+![NEXUS AI mobile login with device sync](docs/screenshots/mobile-login-sync.png)
+
+On mobile, **sync lives on the login screen**. Scan the QR on the desktop Profile screen, paste the address, enter local credentials, and NEXUS creates or authenticates the account and imports the snapshot in one step.
+
 ### Model management
 
 ![NEXUS AI model management](docs/screenshots/models.png)

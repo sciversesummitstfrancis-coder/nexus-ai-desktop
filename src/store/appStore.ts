@@ -45,6 +45,7 @@ interface AppStore {
   init: () => Promise<void>;
   setupOwner: (username: string, displayName: string, password: string) => Promise<void>;
   login: (username: string, password: string) => Promise<void>;
+  syncLogin: (url: string, username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setView: (view: View) => void;
   refreshAll: () => Promise<void>;
@@ -134,6 +135,13 @@ export const useApp = create<AppStore>((set, get) => ({
 
   setupOwner: async (username, displayName, password) => {
     const res = await api.setupOwner(username, displayName, password);
+    localStorage.setItem(TOKEN_KEY, res.token);
+    set({ token: res.token, user: res.user });
+    await get().refreshAll();
+  },
+
+  syncLogin: async (url, username, password) => {
+    const res = await api.syncLogin(url, username, password);
     localStorage.setItem(TOKEN_KEY, res.token);
     set({ token: res.token, user: res.user });
     await get().refreshAll();

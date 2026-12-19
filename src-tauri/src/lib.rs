@@ -144,6 +144,7 @@ pub fn run() {
             commands::sync::sync_status,
             commands::sync::sync_qr_svg,
             commands::sync::pull_sync,
+            commands::sync::sync_login,
             commands::plugins::list_plugins,
             commands::plugins::install_plugin,
             commands::plugins::set_plugin_enabled,

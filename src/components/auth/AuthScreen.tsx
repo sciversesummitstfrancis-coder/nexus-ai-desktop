@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Fingerprint, LockKeyhole, ShieldCheck, WifiOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Fingerprint, LockKeyhole, RefreshCw, ShieldCheck, WifiOff } from "lucide-react";
 import { Button, Input, Spinner, StatusDot } from "@/components/ui";
 import { api } from "@/lib/ipc";
 import { useApp } from "@/store/appStore";
@@ -30,8 +30,13 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
+  const [syncUrl, setSyncUrl] = useState("");
+  const [syncUser, setSyncUser] = useState("");
+  const [syncPass, setSyncPass] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
   const setupOwner = useApp((s) => s.setupOwner);
   const login = useApp((s) => s.login);
+  const syncLogin = useApp((s) => s.syncLogin);
 
   useEffect(() => {
     api.needsSetup().then(setNeedsSetup).catch((e) => setError(String(e)));
@@ -91,6 +96,27 @@ export function AuthScreen() {
               <Button variant="primary" size="lg" type="submit" disabled={busy} className="w-full justify-between">{busy ? <Spinner /> : <span>{needsSetup ? "Create account" : "Sign in"}</span>}{!busy && <ArrowRight size={16} />}</Button>
             </form>
           )}
+
+          {needsSetup === false && <div className="mt-9 border-t border-[var(--line)] pt-6 lg:hidden">
+            <p className="t-micro mb-2 flex items-center gap-2"><RefreshCw size={12} className="text-[var(--primary)]" /> SYNC FROM LAPTOP</p>
+            <p className="t-caption mb-4">Scan the QR on the desktop Profile screen, then paste the address here. Your local account and workspace are created from the laptop snapshot.</p>
+            <div className="space-y-3">
+              <Input value={syncUrl} onChange={(e) => setSyncUrl(e.target.value)} placeholder="http://192.168.x.x:17890/snapshot?token=..." className="font-mono text-[11px]" />
+              <div className="grid grid-cols-2 gap-2">
+                <Input value={syncUser} onChange={(e) => setSyncUser(e.target.value)} placeholder="Username" autoComplete="username" />
+                <Input type="password" value={syncPass} onChange={(e) => setSyncPass(e.target.value)} placeholder="Password" autoComplete="current-password" />
+              </div>
+              <Button variant="primary" className="w-full justify-between" disabled={syncBusy || !syncUrl.trim() || !syncUser.trim() || !syncPass}
+                onClick={async () => {
+                  setError(""); setSyncBusy(true);
+                  try { await syncLogin(syncUrl.trim(), syncUser.trim(), syncPass); }
+                  catch (err) { setError(String(err).replace(/^Error:\s*/, "")); }
+                  finally { setSyncBusy(false); }
+                }}>
+                {syncBusy ? "Syncing…" : "Sync & sign in"}<ArrowRight size={15} />
+              </Button>
+            </div>
+          </div>}
 
           <div className="mt-10 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[var(--line)] pt-4 text-[11px] text-[var(--muted)]">
             <span className="flex items-center gap-1.5"><LockKeyhole size={12} /> Argon2id · AES-256-GCM</span>

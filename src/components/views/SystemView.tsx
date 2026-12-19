@@ -26,7 +26,7 @@ export default function SystemView() {
   const state = streaming || r?.inference_status === "STREAMING" ? "STREAMING" : "IDLE";
 
   return (
-    <div className="h-full overflow-y-auto p-6 sm:p-9">
+    <div className="h-full overflow-y-auto p-4 sm:p-9">
       <div className="mx-auto max-w-[1060px]">
         <PageHeader eyebrow="Workstation / Runtime" title="System" description="Measured locally. Application memory and external model memory are reported as separate processes."
           actions={<><Badge tone={r?.execution === "LOCAL" ? "success" : "primary"}>{r?.execution ?? "—"}</Badge><Button size="sm" variant="ghost" onClick={() => refreshResources()}><RefreshCw size={13} /> Refresh</Button></>} />

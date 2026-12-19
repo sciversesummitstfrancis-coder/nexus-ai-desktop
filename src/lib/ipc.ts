@@ -145,6 +145,7 @@ export const api = {
   syncStatus: (token: string) => invoke<SyncStatus>("sync_status", { token }),
   syncQrSvg: (token: string) => invoke<string>("sync_qr_svg", { token }),
   pullSync: (token: string, url: string) => invoke<number>("pull_sync", { token, url }),
+  syncLogin: (url: string, username: string, password: string, displayName?: string) => invoke<LoginResponse>("sync_login", { url, username, password, displayName }),
   launchOceanic: (token: string, executablePath: string) => invoke<void>("launch_oceanic", { token, executablePath }),
   listNotes: (token: string, projectId?: string) => invoke<Note[]>("list_notes", { token, projectId }),
   saveNote: (token: string, id: string | null, title: string, content: string, projectId?: string) => invoke<Note>("save_note", { token, id, title, content, projectId }),

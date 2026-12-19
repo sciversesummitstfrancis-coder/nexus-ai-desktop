@@ -37,7 +37,7 @@ export function SettingsView() {
   const localModels = models.filter((m) => m.is_local && m.installed);
 
   return (
-    <div className="h-full overflow-y-auto p-6 sm:p-9">
+    <div className="h-full overflow-y-auto p-4 sm:p-9">
       <div className="mx-auto max-w-[960px]">
         <PageHeader
           eyebrow="Workstation / Configuration"

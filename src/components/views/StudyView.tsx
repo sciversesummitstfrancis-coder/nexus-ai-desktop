@@ -60,7 +60,7 @@ export default function StudyView() {
     : conversations.map((c) => ({ id: c.id, label: `${c.title} (attachments)` }));
 
   return (
-    <div className="h-full overflow-y-auto p-6 sm:p-9">
+    <div className="h-full overflow-y-auto p-4 sm:p-9">
       <div className="mx-auto max-w-[1060px]">
         <PageHeader eyebrow="Workstation / Study" title="Study" description="Turn your notes and conversations into flashcards, quizzes, outlines and deadlines using a local NEXUS model."
           actions={<><input ref={importRef} type="file" accept="application/json,.json" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await api.importWorkspace(token!, await f.text()); await load(); showToast("Workspace imported", "success"); } catch (err) { showToast(String(err), "error"); } e.target.value = ""; }} />

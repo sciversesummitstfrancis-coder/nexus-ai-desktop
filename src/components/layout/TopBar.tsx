@@ -29,7 +29,7 @@ export function TopBar({ onOpenMobile }: { onOpenMobile: () => void }) {
   return (
     <header className="glass relative z-20 flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
       <IconButton label="Open menu" className="md:hidden" onClick={onOpenMobile}><Menu size={17} /></IconButton>
-      <div className="flex min-w-0 items-center gap-1.5 text-[12.5px]">
+      <div className="hidden min-w-0 items-center gap-1.5 text-[12.5px] sm:flex">
         <span className="font-mono text-[10.5px] tracking-wider text-[var(--faint)]">NEXUS</span><ChevronRight size={12} className="text-[var(--faint)]" />
         <span className="font-medium">{label}</span>
         {activeConv && view === "chat" && <><ChevronRight size={12} className="text-[var(--faint)]" /><span className="max-w-[200px] truncate text-[var(--muted)]">{activeConv.title}</span></>}
@@ -51,14 +51,14 @@ export function TopBar({ onOpenMobile }: { onOpenMobile: () => void }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent className="max-h-[420px] w-[320px] overflow-y-auto">
             <p className="t-micro px-2.5 py-2">Local models</p>
-            {models.filter((m) => m.is_local).map((m) => (
+            {models.filter((m) => m.is_local && m.installed && !m.capabilities.includes("embedding")).map((m) => (
               <DropdownMenuItem key={m.id} onSelect={() => setModel(m.id)} className="justify-between">
                 <span className="truncate">{m.display_name}</span>
                 <span className="flex items-center gap-2">{m.capabilities.includes("vision") && <span className="font-mono text-[9px] tracking-wider text-[var(--cyan)]">VISION</span>}{m.id === selectedModelId && <Check size={13} className="text-[var(--primary)]" />}</span>
               </DropdownMenuItem>
             ))}
             {models.some((m) => !m.is_local) && <><DropdownMenuSeparator /><p className="t-micro px-2.5 py-2">Cloud providers</p>
-              {models.filter((m) => !m.is_local).map((m) => <DropdownMenuItem key={m.id} onSelect={() => setModel(m.id)} className="justify-between"><span className="truncate">{m.display_name}</span>{m.id === selectedModelId && <Check size={13} className="text-[var(--primary)]" />}</DropdownMenuItem>)}
+              {models.filter((m) => !m.is_local && m.installed && !m.capabilities.includes("embedding")).map((m) => <DropdownMenuItem key={m.id} onSelect={() => setModel(m.id)} className="justify-between"><span className="truncate">{m.display_name}</span>{m.id === selectedModelId && <Check size={13} className="text-[var(--primary)]" />}</DropdownMenuItem>)}
             </>}
             {models.length === 0 && <p className="px-3 py-4 text-center text-[11px] text-[var(--muted)]">No models configured yet.</p>}
             <DropdownMenuSeparator />

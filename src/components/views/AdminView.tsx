@@ -97,7 +97,7 @@ export function AdminView() {
   ];
 
   return (
-    <div className="h-full overflow-y-auto p-6 sm:p-9">
+    <div className="h-full overflow-y-auto p-4 sm:p-9">
       <div className="mx-auto max-w-[1120px]">
         <PageHeader
           eyebrow="Workstation / Control"

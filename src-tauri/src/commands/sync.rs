@@ -2,7 +2,8 @@
 //! No cloud, no account, no remote server.
 
 use crate::commands::require_user;
-use crate::db::models::now;
+use crate::security;
+use crate::db::models::{now, LoginResponse, User};
 use crate::state::AppState;
 use qrcode::{render::svg, EcLevel, QrCode};
 use serde::Serialize;
@@ -149,16 +150,7 @@ pub fn sync_qr_svg(state: State<'_, AppState>, token: String) -> Result<String, 
         .to_string())
 }
 
-#[tauri::command]
-pub async fn pull_sync(state: State<'_, AppState>, token: String, url: String) -> Result<i64, String> {
-    require_user(&state, &token)?;
-    if !url.starts_with("http://") { return Err("Only local http sync addresses are accepted".into()); }
-    let resp = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())?
-        .get(&url).send().await.map_err(|e| format!("Could not reach laptop: {e}"))?;
-    if !resp.status().is_success() { return Err(format!("Sync refused: HTTP {}", resp.status())); }
-    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-    if v.get("format").and_then(|x| x.as_str()) != Some("nexus-sync") { return Err("Not a NEXUS sync payload".into()); }
-    let user = require_user(&state, &token)?;
+fn apply_sync(state: &AppState, user_id: &str, v: &serde_json::Value) -> Result<i64, String> {
     let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
     let ts = now();
     let mut count = 0i64;
@@ -167,7 +159,7 @@ pub async fn pull_sync(state: State<'_, AppState>, token: String, url: String) -
         let g = |k: &str| row.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         if g("id").is_empty() { continue; }
         let _ = db.conn.execute("INSERT OR IGNORE INTO conversations (id,user_id,title,system_instructions,mode,model_id,pinned,archived,created_at,updated_at) VALUES (?1,?2,?3,'',?4,?5,0,0,?6,?6)",
-            rusqlite::params![g("id"), user.id, g("title"), g("mode"), g("model_id"), g("updated_at")]);
+            rusqlite::params![g("id"), user_id, g("title"), g("mode"), g("model_id"), g("updated_at")]);
         count += 1;
     }
     for row in arr("messages") {
@@ -187,9 +179,70 @@ pub async fn pull_sync(state: State<'_, AppState>, token: String, url: String) -
         for row in arr(key) {
             let g = |k: &str| row.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
             if g("id").is_empty() { continue; }
-            let _ = db.conn.execute(sql, rusqlite::params![g("id"), user.id, g("title"), g("content"), ts]);
+            let _ = db.conn.execute(sql, rusqlite::params![g("id"), user_id, g("title"), g("content"), ts]);
             count += 1;
         }
     }
     Ok(count)
+}
+
+async fn fetch_payload(url: &str) -> Result<serde_json::Value, String> {
+    if !url.starts_with("http://") { return Err("Only local http sync addresses are accepted".into()); }
+    let resp = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())?
+        .get(url).send().await.map_err(|e| format!("Could not reach laptop: {e}"))?;
+    if !resp.status().is_success() { return Err(format!("Sync refused: HTTP {}", resp.status())); }
+    let v: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    if v.get("format").and_then(|x| x.as_str()) != Some("nexus-sync") { return Err("Not a NEXUS sync payload".into()); }
+    Ok(v)
+}
+
+#[tauri::command]
+pub async fn pull_sync(state: State<'_, AppState>, token: String, url: String) -> Result<i64, String> {
+    let user = require_user(&state, &token)?;
+    let v = fetch_payload(&url).await?;
+    apply_sync(&state, &user.id, &v)
+}
+
+/// Login-page sync: authenticates (or creates the first owner) and imports the
+/// laptop snapshot in one step, so no separate in-app Sync screen is needed.
+#[tauri::command]
+pub async fn sync_login(
+    state: State<'_, AppState>,
+    url: String,
+    username: String,
+    password: String,
+    display_name: Option<String>,
+) -> Result<LoginResponse, String> {
+    let v = fetch_payload(&url).await?;
+    let username = username.trim().to_lowercase();
+    if username.is_empty() || password.len() < 8 { return Err("Enter a username and a password of at least 8 characters".into()); }
+    let (user_id, hash): (String, String) = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        let count: i64 = db.conn.query_row("SELECT COUNT(*) FROM users", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+        if count == 0 {
+            let id = uuid::Uuid::new_v4().to_string();
+            let hash = security::hash_password(&password)?;
+            let name = display_name.unwrap_or_else(|| username.clone());
+            db.conn.execute("INSERT INTO users (id,username,display_name,password_hash,role,disabled,created_at,usage_limit_tokens,usage_used_tokens) VALUES (?1,?2,?3,?4,'OWNER',0,?5,-1,0)",
+                rusqlite::params![id, username, name, hash, now()]).map_err(|e| e.to_string())?;
+            (id, hash)
+        } else {
+            db.conn.query_row("SELECT id,password_hash FROM users WHERE username=?1", [&username], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(|_| "Invalid username or password".to_string())?
+        }
+    };
+    if !security::verify_password(&password, &hash) { return Err("Invalid username or password".into()); }
+    apply_sync(&state, &user_id, &v)?;
+    let token = security::random_token();
+    let expires = (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        db.conn.execute("INSERT INTO sessions (token,user_id,created_at,expires_at,label) VALUES (?1,?2,?3,?4,'synced-device')",
+            rusqlite::params![token, user_id, now(), expires]).map_err(|e| e.to_string())?;
+    }
+    let user: User = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        db.conn.query_row("SELECT * FROM users WHERE id=?1", [&user_id], User::from_row).map_err(|e| e.to_string())?
+    };
+    Ok(LoginResponse { token, user })
 }

@@ -254,6 +254,20 @@ button { cursor: pointer; }
 
 .qr-svg svg { width: 100%; height: 100%; display: block; }
 
+/* Mobile fit */
+@media (max-width: 640px) {
+  html, body, #root { width: 100vw; max-width: 100vw; overflow-x: hidden; }
+  .thread::before { left: 19px; }
+  .msg-row { gap: .7rem; padding-left: .9rem; padding-right: .9rem; }
+  .msg-row > div:first-child { width: 1.75rem; }
+  .prose-nexus { font-size: 13.5px; line-height: 1.7; }
+  .t-h1 { font-size: 24px; }
+  .t-display { font-size: 34px; }
+  .command-shell { padding-left: .9rem; padding-right: .9rem; }
+  .prose-nexus pre, .code-block pre { font-size: 11px; }
+  .surface-2 img, canvas { max-width: 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

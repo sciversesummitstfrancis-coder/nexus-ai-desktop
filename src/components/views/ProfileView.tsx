@@ -30,7 +30,7 @@ export default function ProfileView() {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6 sm:p-9">
+    <div className="h-full overflow-y-auto p-4 sm:p-9">
       <div className="mx-auto max-w-[900px]">
         <PageHeader eyebrow="Account / Identity" title="Profile" description="Local account, role and device-to-device sync — no cloud service involved."
           actions={<Badge tone={isPhone ? "cyan" : "primary"}>{isPhone ? "PHONE" : "DESKTOP"}</Badge>} />
@@ -46,7 +46,7 @@ export default function ProfileView() {
             <SectionHeader eyebrow="DEVICE SYNC" title="Sync with your phone" />
             <p className="t-caption mb-5">NEXUS AI serves an encrypted-token snapshot over your local network. Scan the QR from your phone's NEXUS AI app, or copy the address into its Sync screen.</p>
             <div className="flex flex-wrap items-start gap-8">
-              <div className="surface-2 flex h-[264px] w-[264px] items-center justify-center rounded-md p-3">
+              <div className="surface-2 flex h-[264px] w-[264px] max-w-full items-center justify-center rounded-md p-3">
                 {qr ? <div className="qr-svg" dangerouslySetInnerHTML={{ __html: qr }} /> : <div className="flex flex-col items-center gap-2 text-[var(--faint)]"><QrCode size={28} /><span className="t-micro">QR APPEARS AFTER START</span></div>}
               </div>
               <div className="min-w-[260px] flex-1">

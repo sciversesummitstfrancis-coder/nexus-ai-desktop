@@ -23,7 +23,7 @@ const ProfileView = lazy(() => import("@/components/views/ProfileView"));
 
 function PageFallback() {
   return (
-    <div className="mx-auto w-full max-w-[1060px] space-y-6 p-6 sm:p-9">
+    <div className="mx-auto w-full max-w-[1060px] space-y-6 p-4 sm:p-9">
       <div className="space-y-2"><Skeleton className="h-3 w-28" /><Skeleton className="h-8 w-48" /></div>
       <div className="grid grid-cols-1 gap-8 border-y border-[var(--line)] py-6 md:grid-cols-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
       <div className="space-y-3"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
