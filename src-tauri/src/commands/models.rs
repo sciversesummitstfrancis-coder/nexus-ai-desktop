@@ -323,6 +323,67 @@ pub async fn remove_model(state: State<'_, AppState>, token: String, model_id: S
 }
 
 /// Loads a local model into memory and keeps it warm via Ollama's real API.
+#[derive(Debug, serde::Serialize)]
+pub struct ModelFit {
+    pub model_id: String,
+    pub score: i64,
+    pub verdict: String,
+    pub reason: String,
+    pub needed_gb: f64,
+    pub available_gb: f64,
+}
+
+#[tauri::command]
+pub fn model_fit(state: State<'_, AppState>, token: String, model_id: String) -> Result<ModelFit, String> {
+    require_user(&state, &token)?;
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let bytes: i64 = db.conn.query_row("SELECT size_bytes FROM models WHERE id=?1", [&model_id], |r| r.get(0)).map_err(|_| "Model not found".to_string())?;
+    drop(db);
+    let needed = bytes as f64 / 1e9 * 1.15;
+    let available = available_ram_gb();
+    let ratio = if needed <= 0.0 { 99.0 } else { available / needed };
+    let (score, verdict, reason) = if available <= 0.0 {
+        (50, "UNKNOWN".to_string(), "RAM telemetry unavailable on this platform".to_string())
+    } else if ratio >= 1.6 {
+        (100, "FITS COMFORTABLY".to_string(), "Plenty of headroom for context and KV cache".to_string())
+    } else if ratio >= 1.2 {
+        (80, "FITS".to_string(), "Enough memory for this model with normal context".to_string())
+    } else if ratio >= 1.0 {
+        (60, "TIGHT FIT".to_string(), "May slow down with long context".to_string())
+    } else if ratio >= 0.8 {
+        (35, "MAY SWAP".to_string(), "Expected to use swap; try a smaller NEXUS model".to_string())
+    } else {
+        (10, "WILL SWAP".to_string(), "Not enough available RAM; use a smaller quantized model".to_string())
+    };
+    Ok(ModelFit { model_id, score, verdict, reason, needed_gb: needed, available_gb: available })
+}
+
+#[tauri::command]
+pub fn model_fits(state: State<'_, AppState>, token: String) -> Result<Vec<ModelFit>, String> {
+    require_user(&state, &token)?;
+    let (ids, sizes): (Vec<String>, Vec<i64>) = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        let mut stmt = db.conn.prepare("SELECT id,size_bytes FROM models WHERE is_local=1").map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+        rows.into_iter().unzip()
+    };
+    let available = available_ram_gb();
+    let mut out = Vec::new();
+    for (id, bytes) in ids.into_iter().zip(sizes) {
+        let needed = bytes as f64 / 1e9 * 1.15;
+        let ratio = if needed <= 0.0 { 99.0 } else { available / needed };
+        let (score, verdict, reason) = if available <= 0.0 {
+            (50, "UNKNOWN".to_string(), "RAM telemetry unavailable".to_string())
+        } else if ratio >= 1.6 { (100, "FITS COMFORTABLY".into(), "Plenty of headroom".into()) }
+        else if ratio >= 1.2 { (80, "FITS".into(), "Enough memory".into()) }
+        else if ratio >= 1.0 { (60, "TIGHT FIT".into(), "Long context may slow down".into()) }
+        else if ratio >= 0.8 { (35, "MAY SWAP".into(), "Try a smaller NEXUS model".into()) }
+        else { (10, "WILL SWAP".into(), "Not enough available RAM".into()) };
+        out.push(ModelFit { model_id: id, score, verdict, reason, needed_gb: needed, available_gb: available });
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 pub async fn warm_model(state: State<'_, AppState>, token: String, model_id: String) -> Result<(), String> {
     require_user(&state, &token)?;

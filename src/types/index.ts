@@ -12,10 +12,7 @@ export interface User {
   usage_used_tokens: number;
 }
 
-export interface LoginResponse {
-  token: string;
-  user: User;
-}
+export interface LoginResponse { token: string; user: User; }
 
 export interface Conversation {
   id: string;
@@ -43,6 +40,32 @@ export interface Message {
   branch: string;
   token_count: number;
   created_at: string;
+}
+
+export interface AttachmentInput { name: string; mime_type: string; data_base64: string; }
+
+export interface Project {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  preferred_model: string | null;
+  folder_path: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Memory {
+  id: string;
+  user_id: string;
+  project_id: string | null;
+  content: string;
+  category: string;
+  source: string;
+  verified: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ModelInfo {
@@ -97,52 +120,6 @@ export interface StreamEvent {
   message_id: string | null;
 }
 
-export interface AttachmentInput {
-  name: string;
-  mime_type: string;
-  data_base64: string;
-}
-
-export interface Project {
-  id: string;
-  user_id: string;
-  name: string;
-  description: string;
-  instructions: string;
-  preferred_model: string | null;
-  folder_path: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface Memory {
-  id: string;
-  user_id: string;
-  project_id: string | null;
-  content: string;
-  category: string;
-  source: string;
-  verified: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface AuditLog {
-  id: string;
-  user_id: string | null;
-  action: string;
-  target: string;
-  details: string;
-  success: boolean;
-  created_at: string;
-}
-
-export interface StorageInfo {
-  data_dir: string;
-  database_bytes: number;
-  uploads_bytes: number;
-}
-
 export interface PluginInfo {
   id: string;
   name: string;
@@ -153,25 +130,7 @@ export interface PluginInfo {
   installed_at: string;
 }
 
-export type View =
-  | "chat"
-  | "models"
-  | "plugins"
-  | "settings"
-  | "admin"
-  | "projects"
-  | "memories"
-  | "search"
-  | "system"
-  | "study"
-  | "profile";
-
-export interface ModelMemory {
-  name: string;
-  size_gb: number;
-  vram_gb: number;
-  processor: string;
-}
+export interface ModelMemory { name: string; size_gb: number; vram_gb: number; processor: string; }
 
 export interface ResourceStatus {
   app_rss_mb: number;
@@ -187,15 +146,13 @@ export interface ResourceStatus {
   checked_at: string;
 }
 
-export const CHAT_MODES = [
-  { id: "general", label: "General Assistant", description: "Everyday help, reasoning and questions" },
-  { id: "coding", label: "Coding Assistant", description: "Correct, minimal code with clear trade-offs" },
-  { id: "research", label: "Research Assistant", description: "Evidence-first answers with uncertainty" },
-  { id: "writing", label: "Writing Assistant", description: "Polished prose for a chosen audience" },
-  { id: "study", label: "Study Assistant", description: "Step-by-step teaching and checks" },
-  { id: "document", label: "Document Analyst", description: "Answer strictly from uploaded files" },
-  { id: "creative", label: "Creative Assistant", description: "Original ideas within your constraints" },
-] as const;
+export interface Note { id: string; user_id: string; project_id: string | null; title: string; content: string; created_at: string; updated_at: string; }
+export interface Flashcard { id: string; project_id: string | null; front: string; back: string; ease: number; interval_days: number; reps: number; due_at: string; }
+export interface Quiz { id: string; project_id: string | null; title: string; questions_json: string; created_at: string; }
+export interface Mindmap { id: string; project_id: string | null; title: string; mermaid: string; outline: string; updated_at: string; }
+export interface CalendarEvent { id: string; project_id: string | null; title: string; due_at: string; source: string; }
+export interface Sketch { id: string; project_id: string | null; name: string; data: string; updated_at: string; }
+export interface StudyPackResult { cards: number; questions: number; deadlines: number; mindmap: string; }
 
 export interface InferenceStat {
   id: string;
@@ -207,6 +164,25 @@ export interface InferenceStat {
   ttft_ms: number;
   created_at: string;
 }
+
+export interface PromptTrace {
+  id: string;
+  message_id: string | null;
+  conversation_id: string;
+  model_id: string | null;
+  provider: string;
+  provider_path: string;
+  system_prompt: string;
+  prompt_messages_json: string;
+  context_tokens: number;
+  ttft_ms: number;
+  elapsed_ms: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  created_at: string;
+}
+
+export interface PrivacyEvent { id: string; user_id: string; kind: string; target: string; details: string; created_at: string; }
 
 export interface MemoryHit { memory: Memory; score: number; }
 
@@ -220,28 +196,58 @@ export interface ProjectFile {
   created_at: string;
 }
 
-export interface SessionInfo {
-  token_prefix: string;
-  user_id: string;
-  created_at: string;
-  expires_at: string;
-  label: string | null;
-}
-
-export interface Note { id: string; user_id: string; project_id: string | null; title: string; content: string; created_at: string; updated_at: string; }
-export interface Flashcard { id: string; project_id: string | null; front: string; back: string; ease: number; interval_days: number; reps: number; due_at: string; }
-export interface Quiz { id: string; project_id: string | null; title: string; questions_json: string; created_at: string; }
-export interface Mindmap { id: string; project_id: string | null; title: string; mermaid: string; outline: string; updated_at: string; }
-export interface CalendarEvent { id: string; project_id: string | null; title: string; due_at: string; source: string; }
-export interface Sketch { id: string; project_id: string | null; name: string; data: string; updated_at: string; }
-export interface StudyPackResult { cards: number; questions: number; deadlines: number; mindmap: string; }
+export interface SessionInfo { token_prefix: string; user_id: string; created_at: string; expires_at: string; label: string | null; }
 
 export interface SyncStatus { running: boolean; url: string; token: string; }
 
-export interface PromptTrace {
-  id: string; message_id: string | null; conversation_id: string; model_id: string | null;
-  provider: string; provider_path: string; system_prompt: string; prompt_messages_json: string;
-  context_tokens: number; ttft_ms: number; elapsed_ms: number; prompt_tokens: number;
-  completion_tokens: number; created_at: string;
+export interface ModelFit { model_id: string; score: number; verdict: string; reason: string; needed_gb: number; available_gb: number; }
+
+export interface BenchmarkSnapshot {
+  startup_ms: number;
+  uptime_s: number;
+  app_rss_mb: number;
+  peak_rss_mb: number;
+  system_total_gb: number;
+  system_available_gb: number;
+  cpu_percent: number;
+  database_bytes: number;
+  conversations: number;
+  messages: number;
+  models: number;
+  tokens_per_sec: number;
 }
-export interface PrivacyEvent { id: string; user_id: string; kind: string; target: string; details: string; created_at: string; }
+
+export interface AuditLog {
+  id: string;
+  user_id: string | null;
+  action: string;
+  target: string;
+  details: string;
+  success: boolean;
+  created_at: string;
+}
+
+export interface StorageInfo { data_dir: string; database_bytes: number; uploads_bytes: number; }
+
+export type View =
+  | "chat"
+  | "models"
+  | "plugins"
+  | "settings"
+  | "admin"
+  | "projects"
+  | "memories"
+  | "search"
+  | "system"
+  | "study"
+  | "profile";
+
+export const CHAT_MODES = [
+  { id: "general", label: "General Assistant", description: "Everyday help, reasoning and questions" },
+  { id: "coding", label: "Coding Assistant", description: "Correct, minimal code with clear trade-offs" },
+  { id: "research", label: "Research Assistant", description: "Evidence-first answers with uncertainty" },
+  { id: "writing", label: "Writing Assistant", description: "Polished prose for a chosen audience" },
+  { id: "study", label: "Study Assistant", description: "Step-by-step teaching and checks" },
+  { id: "document", label: "Document Analyst", description: "Answer strictly from uploaded files" },
+  { id: "creative", label: "Creative Assistant", description: "Original ideas within your constraints" },
+] as const;

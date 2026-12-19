@@ -23,6 +23,8 @@ impl Fixture {
             stop_generation: std::sync::atomic::AtomicBool::new(false),
             inferring: std::sync::atomic::AtomicBool::new(false),
             sync: std::sync::Arc::new(crate::commands::sync::SyncRuntime::default()),
+            startup_ms: 0,
+            started: std::time::Instant::now(),
             http: AppState::build_http_client(),
         };
         let app = tauri::test::mock_builder()

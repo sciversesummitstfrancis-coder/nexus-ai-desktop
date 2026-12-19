@@ -2,7 +2,7 @@ use crate::db::Db;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Process-wide state shared with every Tauri command.
 /// The SQLite connection is behind a Mutex so all writes are serialised and
@@ -18,6 +18,8 @@ pub struct AppState {
     /// Shared HTTP client avoids duplicating TLS root cert stores and pools per call.
     pub http: reqwest::Client,
     pub sync: Arc<crate::commands::sync::SyncRuntime>,
+    pub startup_ms: u64,
+    pub started: Instant,
 }
 
 impl AppState {

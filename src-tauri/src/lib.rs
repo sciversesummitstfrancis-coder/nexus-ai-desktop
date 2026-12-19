@@ -35,6 +35,7 @@ fn load_or_create_key(data_dir: &std::path::Path) -> Result<[u8; 32], String> {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            let started = std::time::Instant::now();
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
             std::fs::create_dir_all(&data_dir).map_err(|e| e.to_string())?;
             std::fs::create_dir_all(data_dir.join("uploads")).map_err(|e| e.to_string())?;
@@ -48,6 +49,8 @@ pub fn run() {
                 stop_generation: std::sync::atomic::AtomicBool::new(false),
                 inferring: std::sync::atomic::AtomicBool::new(false),
                 sync: std::sync::Arc::new(commands::sync::SyncRuntime::default()),
+                startup_ms: started.elapsed().as_millis() as u64,
+                started,
                 http: AppState::build_http_client(),
             });
             Ok(())
@@ -93,6 +96,8 @@ pub fn run() {
             commands::models::update_model_params,
             commands::models::pull_model,
             commands::models::warm_model,
+            commands::models::model_fit,
+            commands::models::model_fits,
             commands::models::remove_model,
             commands::models::hardware_info,
             commands::ai::list_providers,
@@ -111,6 +116,7 @@ pub fn run() {
             commands::settings::ping,
             commands::admin::audit_logs,
             commands::system::resource_status,
+            commands::system::benchmark_snapshot,
             commands::files::process_document,
             commands::memory::index_memory,
             commands::memory::search_memories_semantic,

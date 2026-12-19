@@ -87,6 +87,68 @@ async fn cpu_percent() -> f64 {
     if dt <= 0.0 { 0.0 } else { ((1.0 - di / dt) * 100.0).clamp(0.0, 100.0) }
 }
 
+#[derive(Debug, Serialize)]
+pub struct BenchmarkSnapshot {
+    pub startup_ms: u64,
+    pub uptime_s: u64,
+    pub app_rss_mb: f64,
+    pub peak_rss_mb: f64,
+    pub system_total_gb: f64,
+    pub system_available_gb: f64,
+    pub cpu_percent: f64,
+    pub database_bytes: u64,
+    pub conversations: i64,
+    pub messages: i64,
+    pub models: i64,
+    pub tokens_per_sec: f64,
+}
+
+fn peak_rss_mb() -> f64 {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(text) = std::fs::read_to_string("/proc/self/status") {
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix("VmHWM:") {
+                    return rest.split_whitespace().next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0) / 1024.0;
+                }
+            }
+        }
+    }
+    0.0
+}
+
+#[tauri::command]
+pub async fn benchmark_snapshot(state: State<'_, AppState>, token: String) -> Result<BenchmarkSnapshot, String> {
+    require_user(&state, &token)?;
+    let (total, available) = meminfo();
+    let db_file = state.data_dir.join("nexus.db");
+    let database_bytes = std::fs::metadata(&db_file).map(|m| m.len()).unwrap_or(0);
+    let (conversations, messages, models, tps) = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        let count = |sql: &str| db.conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0);
+        let tps: f64 = db.conn.query_row(
+            "SELECT CASE WHEN elapsed_ms>0 THEN (completion_tokens*1000.0/elapsed_ms) ELSE 0 END FROM inference_stats ORDER BY created_at DESC LIMIT 1",
+            [], |r| r.get(0),
+        ).unwrap_or(0.0);
+        (count("SELECT COUNT(*) FROM conversations"), count("SELECT COUNT(*) FROM messages"), count("SELECT COUNT(*) FROM models"), tps)
+    };
+    let cpu = cpu_percent().await;
+    Ok(BenchmarkSnapshot {
+        startup_ms: state.startup_ms,
+        uptime_s: state.started.elapsed().as_secs(),
+        app_rss_mb: app_rss_mb(),
+        peak_rss_mb: peak_rss_mb(),
+        system_total_gb: total,
+        system_available_gb: available,
+        cpu_percent: cpu,
+        database_bytes,
+        conversations,
+        messages,
+        models,
+        tokens_per_sec: tps,
+    })
+}
+
 #[tauri::command]
 pub async fn resource_status(state: State<'_, AppState>, token: String) -> Result<ResourceStatus, String> {
     require_user(&state, &token)?;

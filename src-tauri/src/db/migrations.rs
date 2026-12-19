@@ -382,6 +382,10 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
         conn.execute_batch(SEED_V9)?;
         conn.pragma_update(None, "user_version", 9)?;
     }
+    if version < 12 {
+        conn.execute_batch("INSERT OR IGNORE INTO settings (scope,key,value) VALUES ('global','sync_conversations','1'),('global','sync_notes','1'),('global','sync_study','1'),('global','sync_sketches','1');")?;
+        conn.pragma_update(None, "user_version", 12)?;
+    }
     if version < 11 {
         conn.execute_batch(r#"
             CREATE TABLE IF NOT EXISTS inference_traces (

@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Badge, Button, PageHeader, Skeleton, StatusDot } from "@/components/ui";
+import { api } from "@/lib/ipc";
 import { useApp } from "@/store/appStore";
 
 export default function SystemView() {
-  const { resources, refreshResources, streaming, setSettingValue, lowSpec, models, network } = useApp();
+  const { token, resources, refreshResources, streaming, setSettingValue, lowSpec, models, network } = useApp();
   const [samples, setSamples] = useState<number[]>([]);
+  const [bench, setBench] = useState<{ startup_ms: number; app_rss_mb: number; peak_rss_mb: number; uptime_s: number; tokens_per_sec: number; conversations: number; messages: number; models: number } | null>(null);
   const lastRef = useRef<number | null>(null);
 
   useEffect(() => {
     void refreshResources();
+    if (token) void api.benchmarkSnapshot(token).then(setBench).catch(() => undefined);
     const id = window.setInterval(() => {
       if (!document.hidden) void refreshResources();
     }, 5000);
     return () => window.clearInterval(id);
-  }, [refreshResources]);
+  }, [refreshResources, token]);
   useEffect(() => {
     if (!resources || resources.app_rss_mb === lastRef.current) return;
     lastRef.current = resources.app_rss_mb;
@@ -104,6 +107,21 @@ export default function SystemView() {
             </div>
           </aside>
         </div>
+
+        {/* Measured benchmark dashboard */}
+        <section className="mt-9 border-t border-[var(--line)] pt-6">
+          <div className="mb-5 flex items-baseline justify-between"><h2 className="t-h2">Benchmarks</h2><span className="text-[11px] text-[var(--muted)]">measured in this process</span></div>
+          {!bench ? <p className="text-[12px] text-[var(--muted)]">Measuring…</p> : (
+            <div className="grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-4">
+              {[
+                ["STARTUP", `${bench.startup_ms} ms`], ["IDLE RSS", `${bench.app_rss_mb.toFixed(0)} MB`],
+                ["PEAK RSS", `${bench.peak_rss_mb.toFixed(0)} MB`], ["UPTIME", `${bench.uptime_s} s`],
+                ["TOKENS/S", bench.tokens_per_sec.toFixed(1)], ["CONVERSATIONS", String(bench.conversations)],
+                ["MESSAGES", String(bench.messages)], ["MODELS", String(bench.models)],
+              ].map(([k, v]) => <div key={k} className="readout"><p className="t-micro">{k}</p><p className="value mt-1.5 text-[22px]">{v}</p></div>)}
+            </div>
+          )}
+        </section>
 
         {/* External inference processes — deliberately separate */}
         <section className="mt-9 border-t border-[var(--line)] pt-6">

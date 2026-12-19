@@ -6,7 +6,7 @@ import { useApp } from "@/store/appStore";
 import type { SyncStatus } from "@/types";
 
 export default function ProfileView() {
-  const { token, user, showToast, refreshAll } = useApp();
+  const { token, user, showToast, refreshAll, settings, setSettingValue } = useApp();
   const isPhone = /Android/i.test(navigator.userAgent);
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [qr, setQr] = useState("");
@@ -77,6 +77,25 @@ export default function ProfileView() {
             <div className="mt-6 flex items-center gap-2 border-t border-[var(--line)] pt-4"><Smartphone size={13} className="text-[var(--cyan)]" /><span className="t-caption">Sync is local-network only. No account or internet required.</span></div>
           </section>
         )}
+
+        <section className="mt-9">
+          <SectionHeader eyebrow="SELECTIVE SYNC" title="What to share" />
+          <p className="t-caption mb-4">Choose which local data categories are included in the next LAN snapshot. Changes require restarting sync.</p>
+          <div className="divide-y divide-[var(--line-soft)] border-y border-[var(--line)]">
+            {[
+              ["sync_conversations", "Conversations & messages"],
+              ["sync_notes", "Notes & documents"],
+              ["sync_study", "Cards, maps & deadlines"],
+              ["sync_sketches", "Sketches"],
+            ].map(([key, label]) => <div key={key} className="flex items-center justify-between py-3">
+              <span className="text-[12.5px]">{label}</span>
+              <button onClick={() => void setSettingValue(key, settings[key] === "0" ? "1" : "0")} role="switch" aria-checked={settings[key] !== "0"} aria-label={label}
+                className={`relative h-6 w-11 rounded-full border transition-colors ${settings[key] !== "0" ? "border-transparent bg-[var(--primary)]" : "border-[var(--line-strong)] bg-[var(--surface-3)]"}`}>
+                <span className={`absolute top-[3px] h-4 w-4 rounded-full bg-white transition-transform ${settings[key] !== "0" ? "translate-x-[23px]" : "translate-x-[3px]"}`} />
+              </button>
+            </div>)}
+          </div>
+        </section>
 
         <section className="mt-9">
           <SectionHeader eyebrow="ACCOUNTABILITY" title="Privacy Ledger" />

@@ -60,18 +60,26 @@ fn build_snapshot(state: &AppState, user_id: &str) -> Result<String, String> {
     let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
     let profile: Option<(String, String)> = db.conn.query_row("SELECT display_name,role FROM users WHERE id=?1", [user_id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
     let (name, role) = profile.unwrap_or_default();
+    let flag = |key: &str| -> bool {
+        db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND key=?1", [key], |r| r.get::<_, String>(0))
+            .map(|v| v != "0").unwrap_or(true)
+    };
+    let sync_conversations = flag("sync_conversations");
+    let sync_notes = flag("sync_notes");
+    let sync_study = flag("sync_study");
+    let sync_sketches = flag("sync_sketches");
     let snap = serde_json::json!({
         "format": "nexus-sync",
         "version": 1,
         "created_at": now(),
         "profile": { "display_name": name, "role": role },
-        "conversations": json_array(&db, "SELECT id,title,mode,COALESCE(model_id,''),updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100", &["id","title","mode","model_id","updated_at"]),
-        "messages": json_array(&db, "SELECT id,conversation_id,role,content,created_at FROM messages ORDER BY rowid DESC LIMIT 500", &["id","conversation_id","role","content","created_at"]),
-        "notes": json_array(&db, "SELECT id,title,content,updated_at FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200", &["id","title","content","updated_at"]),
-        "flashcards": json_array(&db, "SELECT id,front,back,due_at FROM flashcards LIMIT 500", &["id","front","back","due_at"]),
-        "mindmaps": json_array(&db, "SELECT id,title,mermaid,outline FROM mindmaps LIMIT 100", &["id","title","mermaid","outline"]),
-        "sketches": json_array(&db, "SELECT id,name,data FROM sketches LIMIT 100", &["id","name","data"]),
-        "events": json_array(&db, "SELECT id,title,due_at,source FROM calendar_events LIMIT 100", &["id","title","due_at","source"]),
+        "conversations": if sync_conversations { json_array(&db, "SELECT id,title,mode,COALESCE(model_id,''),updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100", &["id","title","mode","model_id","updated_at"]) } else { serde_json::json!([]) },
+        "messages": if sync_conversations { json_array(&db, "SELECT id,conversation_id,role,content,created_at FROM messages ORDER BY rowid DESC LIMIT 500", &["id","conversation_id","role","content","created_at"]) } else { serde_json::json!([]) },
+        "notes": if sync_notes { json_array(&db, "SELECT id,title,content,updated_at FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200", &["id","title","content","updated_at"]) } else { serde_json::json!([]) },
+        "flashcards": if sync_study { json_array(&db, "SELECT id,front,back,due_at FROM flashcards LIMIT 500", &["id","front","back","due_at"]) } else { serde_json::json!([]) },
+        "mindmaps": if sync_study { json_array(&db, "SELECT id,title,mermaid,outline FROM mindmaps LIMIT 100", &["id","title","mermaid","outline"]) } else { serde_json::json!([]) },
+        "sketches": if sync_sketches { json_array(&db, "SELECT id,name,data FROM sketches LIMIT 100", &["id","name","data"]) } else { serde_json::json!([]) },
+        "events": if sync_study { json_array(&db, "SELECT id,title,due_at,source FROM calendar_events LIMIT 100", &["id","title","due_at","source"]) } else { serde_json::json!([]) },
     });
     Ok(serde_json::to_string(&snap).map_err(|e| e.to_string())?)
 }

@@ -28,11 +28,13 @@ export function ModelsView() {
   const [pulling, setPulling] = useState(false);
   const [paramsFor, setParamsFor] = useState<string | null>(null);
   const [paramsDraft, setParamsDraft] = useState("{}");
+  const [fits, setFits] = useState<Record<string, { verdict: string; score: number; reason: string }>>({});
 
   async function load() {
     if (!token) return;
     await refreshModels();
     api.hardwareInfo(token).then(setHardware).catch(() => undefined);
+    void api.modelFits(token).then((all) => setFits(Object.fromEntries(all.map((f) => [f.model_id, f])))).catch(() => undefined);
   }
   useEffect(() => { void load(); }, [token]);
 
@@ -265,6 +267,7 @@ export function ModelsView() {
                       <div className="flex items-center gap-2.5">
                         <span className="t-num text-[14px] font-medium text-[var(--ink)]">{m.display_name}</span>
                         {isDefault && <span className="font-mono text-[9.5px] uppercase tracking-wider text-[var(--primary)]">● DEFAULT</span>}
+                        {fits[m.id] && <span title={fits[m.id].reason} className="font-mono text-[9px] uppercase text-[var(--muted)]">{fits[m.id].verdict}</span>}
                       </div>
                       <p className="t-micro mt-0.5 truncate">
                         {m.provider_id} · {m.family || "custom"}

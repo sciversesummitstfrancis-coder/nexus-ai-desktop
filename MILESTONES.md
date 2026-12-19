@@ -28,7 +28,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M2 — Model experience and low-spec excellence ◐ partially done
+## M2 — Model experience and low-spec excellence ✅ done
 
 **Why:** removes the "models don't work" friction permanently.
 
@@ -44,6 +44,8 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - Every model in the selector is usable: installed, chat-capable or clearly marked as requiring install.
 - A user never needs to visit AI Models just to make a selected model work.
 - Benchmark numbers in the app come from real measurements.
+
+**Status:** fit scoring per model, auto-install on selection, real benchmark dashboard (startup, RSS, peak, tokens/sec, counts).
 
 **Positioning:** *Real AI on the machine everyone actually owns.*
 
@@ -69,7 +71,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M4 — Multi-device local ecosystem ◐ partially done
+## M4 — Multi-device local ecosystem ◐ selective sync done; conflict resolution pending
 
 **Why:** laptop ↔ phone sync without account/cloud is rare and valuable.
 
@@ -84,6 +86,8 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - A user can choose which data categories to sync.
 - Conflicts are surfaced and resolvable, not silently overwritten.
 - Sync health is visible on both devices.
+
+**Status:** LAN QR sync and login-page sync done; selective category sync added. Conflict resolution and cross-device status remain.
 
 **Positioning:** *One private workspace across all your devices.*
 
