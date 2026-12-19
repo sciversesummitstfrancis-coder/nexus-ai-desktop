@@ -13,6 +13,7 @@ const ITEMS: { id: View; label: string; icon: React.ReactNode }[] = [
   { id: "plugins", label: "Plugins", icon: <Plug size={18} /> },
   { id: "system", label: "System telemetry", icon: <Activity size={18} /> },
   { id: "study", label: "Study", icon: <BookOpen size={18} /> },
+  { id: "graph", label: "Knowledge graph", icon: <Activity size={18} /> },
 ];
 
 export function Rail() {

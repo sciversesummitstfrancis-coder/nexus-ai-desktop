@@ -20,6 +20,7 @@ const PluginsView = lazy(() => import("@/components/views/OtherViews").then((m) 
 const SystemView = lazy(() => import("@/components/views/SystemView"));
 const StudyView = lazy(() => import("@/components/views/StudyView"));
 const ProfileView = lazy(() => import("@/components/views/ProfileView"));
+const GraphView = lazy(() => import("@/components/views/GraphView"));
 
 function PageFallback() {
   return (
@@ -103,6 +104,7 @@ export default function App() {
             {view === "system" && <SystemView />}
             {view === "study" && <StudyView />}
             {view === "profile" && <ProfileView />}
+            {view === "graph" && <GraphView />}
           </Suspense>
         </div>
       </main>

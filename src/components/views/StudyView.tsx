@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, CalendarDays, Download, Layers3, Network, Pencil, Plus, RotateCcw, Sparkles, Trash2, Upload } from "lucide-react";
+import { BookOpen, CalendarDays, Download, Equal, Layers3, Network, Pencil, Plus, RotateCcw, Sparkles, Trash2, Upload } from "lucide-react";
 import { Badge, Button, EmptyState, Input, PageHeader, SectionHeader, Select, Tabs, Textarea } from "@/components/ui";
 import { api } from "@/lib/ipc";
 import { cn, relativeTime } from "@/lib/utils";
@@ -25,6 +25,10 @@ export default function StudyView() {
   const [revealed, setRevealed] = useState<string | null>(null);
   const [eventTitle, setEventTitle] = useState("");
   const [eventDate, setEventDate] = useState("");
+  const [cmpA, setCmpA] = useState("");
+  const [cmpB, setCmpB] = useState("");
+  const [cmpResult, setCmpResult] = useState("");
+  const [cmpBusy, setCmpBusy] = useState(false);
   const [sketches, setSketches] = useState<{ id: string; name: string; data: string; updated_at: string }[]>([]);
   const [trashed, setTrashed] = useState<Note[]>([]);
   const [nodes, setNodes] = useState<{ id: string; note_id: string; x: number; y: number }[]>([]);
@@ -76,6 +80,7 @@ export default function StudyView() {
           { id: "sketch", label: "Sketch", icon: <Pencil size={14} /> },
           { id: "canvas", label: "Spatial canvas", icon: <Network size={14} /> },
           { id: "trash", label: "Trash", icon: <Trash2 size={14} /> },
+          { id: "compare", label: "Compare", icon: <Equal size={14} /> },
         ]} /></div>
 
         {tab === "generate" && (
@@ -159,6 +164,25 @@ export default function StudyView() {
         {tab === "trash" && (trashed.length === 0 ? <EmptyState icon={<Trash2 />} title="Trash is empty" description="Deleted notes can be restored here." /> : (
           <div className="divide-y divide-[var(--line-soft)] border-y border-[var(--line)]">{trashed.map((n) => <div key={n.id} className="flex items-center gap-4 py-3"><span className="flex-1 text-[12.5px]">{n.title}</span><Button size="sm" onClick={async () => { await api.restoreNote(token!, n.id); await load(); showToast("Note restored", "success"); }}><RotateCcw size={12} /> Restore</Button></div>)}</div>
         ))}
+
+        {tab === "compare" && (
+          <div className="space-y-6">
+            <section className="border-y border-[var(--line)] py-5">
+              <SectionHeader eyebrow="DOCUMENT ANALYSIS" title="Compare two documents" />
+              <p className="t-caption mb-4">Runs on your selected local NEXUS model. Shared points, differences, contradictions and unique claims — with source titles.</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div><Input value={cmpA.slice(0,60)} onChange={(e) => setCmpA(e.target.value)} placeholder="Document A title" className="mb-2" /><Textarea value={cmpA} onChange={(e) => setCmpA(e.target.value)} placeholder="Paste document A text…" className="min-h-40" /></div>
+                <div><Input value={cmpB.slice(0,60)} onChange={(e) => setCmpB(e.target.value)} placeholder="Document B title" className="mb-2" /><Textarea value={cmpB} onChange={(e) => setCmpB(e.target.value)} placeholder="Paste document B text…" className="min-h-40" /></div>
+              </div>
+              <Button variant="primary" className="mt-3" disabled={cmpBusy || !cmpA.trim() || !cmpB.trim()} onClick={async () => {
+                setCmpBusy(true);
+                try { setCmpResult(await api.compareDocuments(token!, "Document A", cmpA, "Document B", cmpB)); showToast("Comparison ready", "success"); }
+                catch (e) { showToast(String(e), "error"); } finally { setCmpBusy(false); }
+              }}>{cmpBusy ? "Comparing…" : "Compare locally"}</Button>
+            </section>
+            {cmpResult && <section><SectionHeader eyebrow="RESULT" title="Comparison" /><div className="prose-nexus whitespace-pre-wrap border-l border-[var(--primary)] pl-4 text-[12.5px]">{cmpResult}</div></section>}
+          </div>
+        )}
 
         {tab === "calendar" && (
           <div className="space-y-6">

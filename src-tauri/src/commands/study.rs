@@ -262,6 +262,38 @@ pub fn delete_sketch(state: State<'_, AppState>, token: String, id: String) -> R
 }
 
 #[tauri::command]
+pub async fn compare_documents(
+    state: State<'_, AppState>, token: String,
+    title_a: String, content_a: String, title_b: String, content_b: String,
+) -> Result<String, String> {
+    require_user(&state, &token)?;
+    let (model_name, base) = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        let id: String = setting(&db, "default_model_id");
+        let row: Option<(String, i64)> = if id.is_empty() { None } else {
+            db.conn.query_row("SELECT name,is_local FROM models WHERE id=?1", [&id], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+        };
+        let row = row.or_else(|| db.conn.query_row("SELECT name,is_local FROM models WHERE is_local=1 AND installed=1 ORDER BY name LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?))).ok())
+            .ok_or_else(|| "Select a local NEXUS model first".to_string())?;
+        if row.1 == 0 { return Err("Document comparison requires a local model".into()); }
+        (row.0, setting(&db, "ollama_base_url"))
+    };
+    let base = if base.is_empty() { "http://127.0.0.1:11434".into() } else { base };
+    let body = serde_json::json!({
+        "model": model_name, "stream": false,
+        "system": "Compare two documents. Return concise Markdown with: Shared points, Differences, Contradictions, Unique to A, Unique to B. Cite the document title for each claim. Do not invent content.",
+        "prompt": format!("DOCUMENT A — {title_a}:\n{}\n\nDOCUMENT B — {title_b}:\n{}", content_a.chars().take(12000).collect::<String>(), content_b.chars().take(12000).collect::<String>()),
+        "options": { "temperature": 0.2, "num_ctx": 8192, "num_predict": 1600 }
+    });
+    let raw = reqwest::Client::builder().timeout(Duration::from_secs(180)).build().map_err(|e| e.to_string())?
+        .post(format!("{base}/api/chat")).json(&body).send().await.map_err(|e| format!("Ollama request failed: {e}"))?
+        .json::<serde_json::Value>().await.map_err(|e| e.to_string())?;
+    let text = raw.get("message").and_then(|m| m.get("content")).and_then(|c| c.as_str()).unwrap_or("").to_string();
+    if text.trim().is_empty() { return Err("Local model returned an empty comparison".into()); }
+    Ok(text)
+}
+
+#[tauri::command]
 pub fn list_notes(state: State<'_, AppState>, token: String, project_id: Option<String>) -> Result<Vec<Note>, String> {
     let user = require_user(&state, &token)?;
     let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;

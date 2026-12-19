@@ -18,7 +18,7 @@ import type {
   Provider,
   ResourceStatus,
   StorageInfo,
-  BenchmarkSnapshot, ModelFit,
+  BenchmarkSnapshot, ModelFit, GraphNode, GraphEdge,
   PromptTrace, PrivacyEvent,
   SyncStatus,
   Note, Flashcard, Quiz, Mindmap, CalendarEvent, StudyPackResult, Sketch,
@@ -141,6 +141,9 @@ export const api = {
   setPluginEnabled: (token: string, id: string, enabled: boolean) => invoke<void>("set_plugin_enabled", { token, id, enabled }),
   removePlugin: (token: string, id: string) => invoke<void>("remove_plugin", { token, id }),
   resourceStatus: (token: string) => invoke<ResourceStatus>("resource_status", { token }),
+  knowledgeGraph: (token: string) => invoke<{ nodes: GraphNode[]; edges: GraphEdge[] }>("knowledge_graph", { token }),
+  compareDocuments: (token: string, titleA: string, contentA: string, titleB: string, contentB: string) =>
+    invoke<string>("compare_documents", { token, titleA, contentA, titleB, contentB }),
   benchmarkSnapshot: (token: string) => invoke<BenchmarkSnapshot>("benchmark_snapshot", { token }),
   modelFit: (token: string, modelId: string) => invoke<ModelFit>("model_fit", { token, modelId }),
   modelFits: (token: string) => invoke<ModelFit[]>("model_fits", { token }),

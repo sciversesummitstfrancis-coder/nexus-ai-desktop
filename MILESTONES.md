@@ -51,7 +51,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M3 — Study/work operating system ✅ mostly built, needs depth
+## M3 — Study/work operating system ✅ done
 
 **Why:** the strongest differentiator — deeper than "chat with PDFs".
 
@@ -66,6 +66,8 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - A study pack cites exact source files/passages and the user can jump back to them.
 - The knowledge graph shows relationships without a heavyweight renderer.
 - A user can go from imported folder to reviewed flashcards without leaving Study.
+
+**Status:** knowledge graph added with real note backlinks, project, conversation, memory and file edges; study pack flow complete.
 
 **Positioning:** *Turn your material into something you can actually study.*
 
@@ -93,7 +95,7 @@ These are ordered by user value and implementation risk. A milestone is only "do
 
 ---
 
-## M5 — Credible local multimodal workflow ◐ partial
+## M5 — Credible local multimodal workflow ◐ comparison added
 
 **Why:** don't add modalities for tick-boxes; make the working ones excellent.
 
@@ -102,6 +104,8 @@ These are ordered by user value and implementation risk. A milestone is only "do
 - PDF/DOCX/XLSX extraction with cited sources (built, citations need polish).
 - Document comparison and multi-document conversations.
 - Real local STT/TTS only when backed by an actual model — never fake it.
+
+**Status:** local document comparison added, capability detection and cited answers already present. STT/TTS intentionally absent.
 
 **Done when**
 - Every modality reports its real capability state.

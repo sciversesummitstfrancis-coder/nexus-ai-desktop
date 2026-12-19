@@ -73,6 +73,8 @@ fn build_snapshot(state: &AppState, user_id: &str) -> Result<String, String> {
         "version": 1,
         "created_at": now(),
         "profile": { "display_name": name, "role": role },
+        "active_model": state.db.lock().ok().and_then(|db| db.conn.query_row("SELECT m.display_name FROM settings s JOIN models m ON m.id=s.value WHERE s.scope='global' AND s.key='default_model_id'", [], |r| r.get::<_, String>(0)).ok()).unwrap_or_default(),
+        "inference_status": if state.inferring.load(std::sync::atomic::Ordering::SeqCst) { "STREAMING" } else { "IDLE" },
         "conversations": if sync_conversations { json_array(&db, "SELECT id,title,mode,COALESCE(model_id,''),updated_at FROM conversations ORDER BY updated_at DESC LIMIT 100", &["id","title","mode","model_id","updated_at"]) } else { serde_json::json!([]) },
         "messages": if sync_conversations { json_array(&db, "SELECT id,conversation_id,role,content,created_at FROM messages ORDER BY rowid DESC LIMIT 500", &["id","conversation_id","role","content","created_at"]) } else { serde_json::json!([]) },
         "notes": if sync_notes { json_array(&db, "SELECT id,title,content,updated_at FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT 200", &["id","title","content","updated_at"]) } else { serde_json::json!([]) },
