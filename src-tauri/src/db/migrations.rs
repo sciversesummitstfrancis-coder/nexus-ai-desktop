@@ -454,5 +454,27 @@ pub fn run(conn: &Connection) -> Result<(), rusqlite::Error> {
         "#)?;
         conn.pragma_update(None, "user_version", 11)?;
     }
+    if version < 15 {
+        // Global rows use user_id IS NULL. SQLite treats NULLs as distinct in a
+        // UNIQUE index, so toggles written through the UI created duplicate rows
+        // and the backend read whichever one happened to come first. Keep the
+        // newest value, then prevent duplicates with a NULL-safe unique index.
+        conn.execute_batch(r#"
+            DELETE FROM settings WHERE scope='global' AND user_id IS NULL AND rowid NOT IN (
+                SELECT MAX(rowid) FROM settings WHERE scope='global' AND user_id IS NULL GROUP BY key
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_settings_global_key
+                ON settings(scope,key,COALESCE(user_id,''));
+            INSERT INTO settings (scope,key,value) SELECT 'global','sync_conversations','1'
+                WHERE NOT EXISTS (SELECT 1 FROM settings WHERE scope='global' AND key='sync_conversations' AND user_id IS NULL);
+            INSERT INTO settings (scope,key,value) SELECT 'global','sync_notes','1'
+                WHERE NOT EXISTS (SELECT 1 FROM settings WHERE scope='global' AND key='sync_notes' AND user_id IS NULL);
+            INSERT INTO settings (scope,key,value) SELECT 'global','sync_study','1'
+                WHERE NOT EXISTS (SELECT 1 FROM settings WHERE scope='global' AND key='sync_study' AND user_id IS NULL);
+            INSERT INTO settings (scope,key,value) SELECT 'global','sync_sketches','1'
+                WHERE NOT EXISTS (SELECT 1 FROM settings WHERE scope='global' AND key='sync_sketches' AND user_id IS NULL);
+        "#)?;
+        conn.pragma_update(None, "user_version", 15)?;
+    }
     Ok(())
 }

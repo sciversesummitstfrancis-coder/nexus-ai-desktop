@@ -22,11 +22,19 @@ pub fn set_setting(state: State<'_, AppState>, token: String, key: String, value
     let admin = require_role(&state, &token, "ADMIN")?;
     if key.len() > 100 || value.len() > 4096 { return Err("Setting too large".into()); }
     let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
-    db.conn.execute(
-        "INSERT INTO settings (scope,key,value) VALUES ('global',?1,?2)
-         ON CONFLICT(scope,key,user_id) DO UPDATE SET value=excluded.value",
-        rusqlite::params![key, value],
+    // SQLite treats NULLs as distinct in a UNIQUE index, so ON CONFLICT never
+    // fires for global rows (user_id IS NULL) and every write creates a duplicate.
+    // Update the existing global row first; insert only when none exists.
+    let updated = db.conn.execute(
+        "UPDATE settings SET value=?1 WHERE scope='global' AND user_id IS NULL AND key=?2",
+        rusqlite::params![value, key],
     ).map_err(|e| e.to_string())?;
+    if updated == 0 {
+        db.conn.execute(
+            "INSERT INTO settings (scope,key,value,user_id) VALUES ('global',?1,?2,NULL)",
+            rusqlite::params![key, value],
+        ).map_err(|e| e.to_string())?;
+    }
     drop(db);
     audit(&state, Some(&admin), "SET_SETTING", &key, &value.chars().take(80).collect::<String>(), true);
     Ok(())

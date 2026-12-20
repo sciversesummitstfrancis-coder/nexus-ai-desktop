@@ -18,7 +18,7 @@ fn tcp_reachable(target: (&str, u16), timeout: Duration) -> bool {
 
 fn setting(db: &crate::db::Db, key: &str) -> String {
     db.conn
-        .query_row("SELECT value FROM settings WHERE scope='global' AND key=?1", [key], |r| r.get(0))
+        .query_row("SELECT value FROM settings WHERE scope='global' AND user_id IS NULL AND key=?1 ORDER BY rowid DESC", [key], |r| r.get(0))
         .unwrap_or_default()
 }
 

@@ -11,7 +11,7 @@ use std::time::Duration;
 use tauri::{ipc::Channel, State};
 
 fn setting(db: &crate::db::Db, key: &str) -> String {
-    db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND key=?1", [key], |r| r.get(0)).unwrap_or_default()
+    db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND user_id IS NULL AND key=?1 ORDER BY rowid DESC", [key], |r| r.get(0)).unwrap_or_default()
 }
 
 #[derive(serde::Serialize)]
@@ -287,14 +287,23 @@ pub async fn chat_stream(
 
     // Offline detection & automatic local fallback — never pretend a cloud call works offline.
     let online = super::network::is_online().await;
+    let auto_switch = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        setting(&db, "auto_offline_switch") != "0"
+    };
     if !model.is_local && !online {
+        if !auto_switch {
+            return Err("Internet is unavailable and automatic offline switch is disabled. Select an installed local model in AI Models.".into());
+        }
         let fallback = {
             let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
             let preferred = setting(&db, "offline_fallback_model_id");
             if !preferred.is_empty() {
-                db.conn.query_row("SELECT * FROM models WHERE id=?1 AND installed=1", [&preferred], ModelInfo::from_row).ok()
+                db.conn.query_row("SELECT * FROM models WHERE id=?1 AND installed=1 AND is_local=1", [&preferred], ModelInfo::from_row).ok()
             } else { None }.or_else(|| {
-                let mut stmt = db.conn.prepare("SELECT * FROM models WHERE is_local=1 AND installed=1 ORDER BY name LIMIT 1").ok()?;
+                // Prefer the smallest installed local text model. A large vision model
+                // can be marked installed yet take minutes on a CPU-only machine.
+                let mut stmt = db.conn.prepare("SELECT * FROM models WHERE is_local=1 AND installed=1 AND capabilities NOT LIKE '%embedding%' ORDER BY CASE WHEN size_bytes>0 THEN 0 ELSE 1 END, size_bytes ASC, name LIMIT 1").ok()?;
                 let found = stmt.query_map([], ModelInfo::from_row).ok()?.next()?.ok();
                 found
             })

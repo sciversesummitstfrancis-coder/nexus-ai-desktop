@@ -61,7 +61,7 @@ fn build_snapshot(state: &AppState, user_id: &str) -> Result<String, String> {
     let profile: Option<(String, String)> = db.conn.query_row("SELECT display_name,role FROM users WHERE id=?1", [user_id], |r| Ok((r.get(0)?, r.get(1)?))).ok();
     let (name, role) = profile.unwrap_or_default();
     let flag = |key: &str| -> bool {
-        db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND key=?1", [key], |r| r.get::<_, String>(0))
+        db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND user_id IS NULL AND key=?1 ORDER BY rowid DESC", [key], |r| r.get::<_, String>(0))
             .map(|v| v != "0").unwrap_or(true)
     };
     let sync_conversations = flag("sync_conversations");

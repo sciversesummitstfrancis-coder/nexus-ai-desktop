@@ -59,7 +59,7 @@ struct GeneratedQuestion { q: String, #[serde(default)] options: Vec<String>, an
 struct GeneratedDeadline { title: String, due_at: String }
 
 fn setting(db: &crate::db::Db, key: &str) -> String {
-    db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND key=?1", [key], |r| r.get(0)).unwrap_or_default()
+    db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND user_id IS NULL AND key=?1 ORDER BY rowid DESC", [key], |r| r.get(0)).unwrap_or_default()
 }
 
 fn source_text(state: &AppState, user: &User, source_type: &str, source_id: &str) -> Result<String, String> {
