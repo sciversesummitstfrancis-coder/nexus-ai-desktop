@@ -10,6 +10,7 @@ import { feedback, isMuted, setMuted } from "./feedback";
 
 type Toast = { id: number; text: string; tone: "info" | "error" | "success" };
 const TOKEN_KEY = "nexus-mesh-token";
+const QUICK_REPLIES = ["Sounds good", "Thanks!", "On my way", "Can you share the link?"];
 
 function initials(name: string): string {
   const parts = name.trim().split(/[\s_.-]+/).filter(Boolean);
@@ -53,24 +54,22 @@ function Auth({ onAuth }: { onAuth: (session: { token: string; account: Account 
     <div className="auth">
       <div className="auth-panel">
         <div className="auth-brand"><span className="auth-mark">N</span> NEXUS <b>Mesh</b></div>
-        <div className="auth-hero">
-          <div className="auth-bubble left">Hey — are you on the LAN?</div>
-          <div className="auth-bubble right">Yes. No account server, just us. <CheckCheck size={13} /></div>
-        </div>
+        <div className="auth-fact"><span className="auth-fact-dot" /> Accounts live on this device. There is no server to sign in to.</div>
         <h1>{setup ? "Create your account" : "Welcome back"}</h1>
-        <p className="auth-sub">
-          Your username is your identity on this network. It is what everyone sees in chat.
-        </p>
+        <p className="auth-sub">Your username is the name people see in chat.</p>
         <form onSubmit={submit} className="auth-form">
           {registering && (
-            <label>Real name
+            <label className="auth-step">
+              <span className="auth-prompt">What should we call you?</span>
               <input value={realName} onChange={(e) => setRealName(e.target.value)} placeholder="Aarav Sharma" autoComplete="name" />
             </label>
           )}
-          <label>Username
+          <label className="auth-step">
+            <span className="auth-prompt">Pick a username.</span>
             <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="aarav" autoComplete="username" />
           </label>
-          <label>Password
+          <label className="auth-step">
+            <span className="auth-prompt">Choose a password.</span>
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 10 characters" autoComplete={registering ? "new-password" : "current-password"} />
           </label>
           {error && <p className="auth-error" role="alert">{error}</p>}
@@ -81,7 +80,7 @@ function Auth({ onAuth }: { onAuth: (session: { token: string; account: Account 
         <button className="auth-switch" onClick={() => { setRegistering((v) => !v); setError(""); }}>
           {registering ? "Already have an account? Log in" : "New here? Create an account"}
         </button>
-        <p className="auth-foot">Private by design · stored only on this device</p>
+        <p className="auth-foot">Nothing is uploaded. Your password is hashed here.</p>
       </div>
     </div>
   );
@@ -95,6 +94,7 @@ export default function App() {
   const [peers, setPeers] = useState<Peer[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [messages, setMessages] = useState<MeshMessage[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [mobileChat, setMobileChat] = useState(false);
@@ -145,34 +145,36 @@ export default function App() {
     } else setAuthReady(true);
   }, []);
 
-  const load = useCallback(async (active: string | null) => {
+  const load = useCallback(async () => {
     const [s, p] = await Promise.all([
       api.status().catch(() => null),
       api.peers().catch(() => [] as Peer[]),
     ]);
     if (s) setStatus(s);
+    let merged = p;
     if (s?.running) {
       const found = await api.discovered().catch(() => [] as Peer[]);
-      const merged = [...p];
+      merged = [...p];
       for (const f of found) if (!merged.some((x) => x.id === f.id)) merged.push(f);
-      setPeers(merged);
-      setSelected((cur) => (cur && merged.some((x) => x.id === cur) ? cur : (merged[0]?.id ?? null)));
-    } else {
-      setPeers(p);
-      setSelected((cur) => (cur && p.some((x) => x.id === cur) ? cur : (p[0]?.id ?? null)));
     }
-    void active;
+    setPeers(merged);
+    setSelected((cur) => (cur && merged.some((x) => x.id === cur) ? cur : (merged[0]?.id ?? null)));
+    const pairs = await Promise.all(merged.map(async (peer) => {
+      const last = await api.messages(peer.id, 1).catch(() => []);
+      return [peer.id, last[0]?.content ?? ""] as const;
+    }));
+    setPreviews(Object.fromEntries(pairs));
   }, []);
 
   const scheduleLoad = useCallback(() => {
     if (scheduled.current) return;
     scheduled.current = true;
-    window.requestAnimationFrame(() => { scheduled.current = false; void load(selected); });
-  }, [load, selected]);
+    window.requestAnimationFrame(() => { scheduled.current = false; void load(); });
+  }, [load]);
 
   useEffect(() => {
     if (!token) return;
-    void load(null);
+    void load();
   }, [token, load]);
 
   useEffect(() => {
@@ -315,8 +317,21 @@ export default function App() {
           <aside className="wa-list">
             <div className="wa-search-row">
               <Search size={15} />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search or start a new chat" aria-label="Search chats" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search people" aria-label="Search people" />
             </div>
+            {search.trim() && (
+              <div className="wa-suggest">
+                {visible.length === 0 ? (
+                  <p className="wa-suggest-empty">No account matches “{search}”. They will appear here when they join the LAN.</p>
+                ) : visible.slice(0, 6).map((p) => (
+                  <button key={p.id} className="wa-suggest-item" onClick={() => { setSelected(p.id); setMobileChat(true); setSearch(""); }}>
+                    <span className="wa-avatar">{initials(p.name)}</span>
+                    <span className="wa-suggest-body"><b>{p.name}</b><small>@{p.name}</small></span>
+                    <span className="wa-suggest-action">Chat</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="wa-list-head">CONTACTS · {visible.length}</div>
             <div className="wa-contacts">
               {visible.length === 0 && <p className="wa-empty-list">No one here yet. Another account on this LAN will show up within a few seconds.</p>}
@@ -325,7 +340,7 @@ export default function App() {
                   <span className="wa-avatar">{initials(p.name)}</span>
                   <span className="wa-contact-body">
                     <b>{p.name}</b>
-                    <small className="wa-preview">{p.address}</small>
+                    <small className="wa-preview">{previews[p.id] || p.address}</small>
                   </span>
                   <span className="wa-contact-time">{p.last_seen ? stamp(p.last_seen).slice(0, 5) : ""}</span>
                 </button>
@@ -346,9 +361,22 @@ export default function App() {
           <main className="wa-thread-pane">
             {!active ? (
               <div className="wa-empty">
-                <MessageCircle size={44} />
-                <h2>NEXUS Mesh</h2>
-                <p>Select a contact to start chatting. Messages never leave this network.</p>
+                <MessageCircle size={40} />
+                <h2>People on this LAN</h2>
+                <p>Pick someone to start a conversation. Nothing leaves the network.</p>
+                {peers.length > 0 ? (
+                  <div className="wa-suggest-list">
+                    {peers.slice(0, 5).map((p) => (
+                      <button key={p.id} className="wa-suggest-item" onClick={() => { setSelected(p.id); setMobileChat(true); }}>
+                        <span className="wa-avatar">{initials(p.name)}</span>
+                        <span className="wa-suggest-body"><b>{p.name}</b><small>@{p.name}</small></span>
+                        <span className="wa-suggest-action">Chat</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="wa-suggest-empty">No one yet. Ask someone else to start their Mesh channel on the same Wi‑Fi.</p>
+                )}
               </div>
             ) : (
               <>
@@ -374,9 +402,18 @@ export default function App() {
                   <div ref={bottom} />
                 </div>
                 <form className="wa-composer" onSubmit={send}>
-                  <button type="button" className="wa-icon" aria-label="Add emoji" onClick={() => { setDraft((d) => d + "🙂"); composer.current?.focus(); }}><Smile size={19} /></button>
-                  <input ref={composer} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message" aria-label="Message" />
-                  <button className="send-btn" type="submit" disabled={!draft.trim()} aria-label="Send"><Send size={17} /></button>
+                  <div className="wa-composer-row">
+                    <button type="button" className="wa-icon" aria-label="Add emoji" onClick={() => { setDraft((d) => d + "🙂"); composer.current?.focus(); }}><Smile size={19} /></button>
+                    <input ref={composer} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message" aria-label="Message" />
+                    <button className="send-btn" type="submit" disabled={!draft.trim()} aria-label="Send"><Send size={17} /></button>
+                  </div>
+                  {messages.length > 0 && (
+                    <div className="wa-quick" aria-label="Suggested replies">
+                      {QUICK_REPLIES.map((reply) => (
+                        <button type="button" key={reply} onClick={() => { setDraft(reply); composer.current?.focus(); }}>{reply}</button>
+                      ))}
+                    </div>
+                  )}
                 </form>
               </>
             )}
