@@ -147,6 +147,12 @@ npm run tauri dev
 
 First launch creates the owner account locally. Then open **AI Models → Discover** with `ollama serve` running, or pull a small model such as `NEXUS 1.0 Air`.
 
+> **Blank window?** If you run the debug binary directly, build it with the asset protocol enabled:
+> `cd src-tauri && cargo build --features custom-protocol`, then run `target/debug/nexus-ai`.
+> A plain `cargo build` makes the webview load `devUrl` (`localhost:1420`) instead of the bundled
+> frontend, which looks like a black window when no dev server is running. `npm run tauri dev`
+> and `npm run tauri build` handle this automatically. The same applies to `nexus-mesh/`.
+
 ### Production builds
 
 ```bash

@@ -30,9 +30,13 @@ Desktop (binary):
 
 ```bash
 npm run build
-cd src-tauri && cargo build
+cd src-tauri && cargo build --features custom-protocol
 ../src-tauri/target/debug/nexus-mesh
 ```
+
+`--features custom-protocol` is required when launching the binary directly. Without it the
+webview loads `devUrl` (`http://localhost:1421`) instead of the bundled frontend and the window
+appears black. `npm run tauri dev` / `npm run tauri build` enable it automatically.
 
 Android debug APK:
 
