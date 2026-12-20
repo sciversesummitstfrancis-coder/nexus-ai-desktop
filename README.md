@@ -63,6 +63,16 @@ Models are presented as inventory, not marketing cards. Each entry shows its NEX
 
 ---
 
+## NEXUS Mesh — now a standalone app
+
+Mesh messaging has been split out of the workstation into its own Tauri app: [`nexus-mesh/`](nexus-mesh/).
+It is a small offline LAN messenger (desktop + Android from one codebase) with its own identity and
+SQLite store, and it speaks the same QR pairing and AES-256-GCM protocol as the Mesh tab inside NEXUS AI.
+It runs without loading the AI runtime or any models. See [`nexus-mesh/README.md`](nexus-mesh/README.md)
+for commands and pairing steps. The in-app Mesh tab remains for compatibility.
+
+---
+
 ## Core capabilities
 
 ### 1. Local-first AI engine

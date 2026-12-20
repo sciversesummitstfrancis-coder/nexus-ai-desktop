@@ -1,0 +1,4 @@
+[build]
+# Reuse the already-compiled dependency graph of the main NEXUS AI app so this
+# second binary costs seconds, not a fresh full Tauri build.
+target-dir = "../src-tauri/target"
