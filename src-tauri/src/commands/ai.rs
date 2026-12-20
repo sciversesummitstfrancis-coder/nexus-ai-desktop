@@ -14,6 +14,20 @@ fn setting(db: &crate::db::Db, key: &str) -> String {
     db.conn.query_row("SELECT value FROM settings WHERE scope='global' AND user_id IS NULL AND key=?1 ORDER BY rowid DESC", [key], |r| r.get(0)).unwrap_or_default()
 }
 
+/// Smallest installed local text model. Vision models are avoided first: on a
+/// CPU-only machine a 7B vision model can be "installed" yet take minutes to
+/// answer a plain-text prompt. If only vision models exist, use the smallest.
+fn smallest_installed_local_text(db: &crate::db::Db) -> Option<ModelInfo> {
+    let pick = |sql: &str| -> Option<ModelInfo> {
+        let mut stmt = db.conn.prepare(sql).ok()?;
+        let found = stmt.query_map([], ModelInfo::from_row).ok()?.next()?.ok();
+        found
+    };
+    const ORDER: &str = "ORDER BY CASE WHEN size_bytes>0 THEN 0 ELSE 1 END, size_bytes ASC, name LIMIT 1";
+    pick(&format!("SELECT * FROM models WHERE is_local=1 AND installed=1 AND capabilities NOT LIKE '%vision%' AND capabilities NOT LIKE '%embedding%' {ORDER}"))
+        .or_else(|| pick(&format!("SELECT * FROM models WHERE is_local=1 AND installed=1 AND capabilities NOT LIKE '%embedding%' {ORDER}")))
+}
+
 #[derive(serde::Serialize)]
 pub struct InferenceStat {
     pub id: String,
@@ -269,7 +283,7 @@ pub async fn chat_stream(
         state.db.lock().ok().and_then(|db| Some(setting(&db, "default_model_id"))).filter(|s| !s.is_empty())
     }).ok_or_else(|| "No model selected. Install a local model in AI Models or choose a cloud provider.".to_string())?;
 
-    let (model, provider, api_key) = {
+    let (model, mut provider, mut api_key) = {
         let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
         let model = db.conn.query_row("SELECT * FROM models WHERE id=?1", [&chosen], ModelInfo::from_row).map_err(|_| format!("Model '{chosen}' not found"))?;
         let provider = db.conn.query_row(
@@ -300,13 +314,7 @@ pub async fn chat_stream(
             let preferred = setting(&db, "offline_fallback_model_id");
             if !preferred.is_empty() {
                 db.conn.query_row("SELECT * FROM models WHERE id=?1 AND installed=1 AND is_local=1", [&preferred], ModelInfo::from_row).ok()
-            } else { None }.or_else(|| {
-                // Prefer the smallest installed local text model. A large vision model
-                // can be marked installed yet take minutes on a CPU-only machine.
-                let mut stmt = db.conn.prepare("SELECT * FROM models WHERE is_local=1 AND installed=1 AND capabilities NOT LIKE '%embedding%' ORDER BY CASE WHEN size_bytes>0 THEN 0 ELSE 1 END, size_bytes ASC, name LIMIT 1").ok()?;
-                let found = stmt.query_map([], ModelInfo::from_row).ok()?.next()?.ok();
-                found
-            })
+            } else { None }.or_else(|| smallest_installed_local_text(&db))
         };
         match fallback {
             Some(local) => {
@@ -316,6 +324,45 @@ pub async fn chat_stream(
             None => return Err("No internet connection and no installed local model is available. Install a local model in AI Models to work offline.".into()),
         }
     }
+    let has_image_attachment = attachments.as_ref()
+        .map(|list| list.iter().any(|a| a.mime_type.starts_with("image/")))
+        .unwrap_or(false);
+    if !online && model.is_local && !has_image_attachment
+        && model.capabilities.iter().any(|c| c == "vision")
+    {
+        // A heavy vision model is still "local", but on CPU-only hardware it can
+        // stall for minutes on a plain prompt. Offline, use the light text model.
+        if let Some(fast) = {
+            let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+            smallest_installed_local_text(&db)
+        } {
+            if fast.id != model.id {
+                let _ = on_event.send(StreamEvent {
+                    kind: "switched".into(),
+                    text: format!("Offline — switched from '{}' to the lighter local model '{}' for a faster answer.", model.display_name, fast.display_name),
+                    model_id: Some(fast.id.clone()),
+                    message_id: None,
+                });
+                model = fast;
+            }
+        }
+    }
+
+    if model.id != chosen {
+        // A fallback can move the request to a different local provider.
+        let (next_provider, next_key) = {
+            let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+            let p = db.conn.query_row(
+                "SELECT p.*, EXISTS(SELECT 1 FROM api_credentials a WHERE a.provider_id=p.id) AS has_credentials FROM providers p WHERE p.id=?1",
+                [&model.provider_id], Provider::from_row,
+            ).map_err(|_| "Provider not found".to_string())?;
+            let k = credential(&db, &state, &p.id);
+            (p, k)
+        };
+        provider = next_provider;
+        api_key = next_key;
+    }
+
     if !provider.enabled && provider.is_local {
         return Err(format!("Provider '{}' is disabled in Settings → Providers.", provider.name));
     }
