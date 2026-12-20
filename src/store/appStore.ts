@@ -17,6 +17,8 @@ import type {
 
 type Toast = { message: string; tone: "info" | "error" | "success" } | null;
 
+let toastTimer: number | null = null;
+
 interface AppStore {
   authReady: boolean;
   token: string | null;
@@ -65,6 +67,9 @@ interface AppStore {
   setMode: (mode: string) => Promise<void>;
   setSettingValue: (key: string, value: string) => Promise<boolean>;
   showToast: (message: string, tone?: "info" | "error" | "success") => void;
+  pauseToast: () => void;
+  resumeToast: () => void;
+  dismissToast: () => void;
   applyTheme: () => void;
 }
 
@@ -104,10 +109,31 @@ export const useApp = create<AppStore>((set, get) => ({
   mode: "general",
 
   showToast: (message, tone = "info") => {
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
     set({ toast: { message, tone } });
-    window.setTimeout(() => {
+    toastTimer = window.setTimeout(() => {
+      toastTimer = null;
       if (get().toast?.message === message) set({ toast: null });
-    }, 5500);
+    }, 2000);
+  },
+
+  // Hovering keeps a notice readable; leaving resumes the same 2s window.
+  pauseToast: () => {
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
+    toastTimer = null;
+  },
+  resumeToast: () => {
+    if (toastTimer !== null || !get().toast) return;
+    const message = get().toast!.message;
+    toastTimer = window.setTimeout(() => {
+      toastTimer = null;
+      if (get().toast?.message === message) set({ toast: null });
+    }, 2000);
+  },
+  dismissToast: () => {
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
+    toastTimer = null;
+    set({ toast: null });
   },
 
   applyTheme: () => applyResolvedTheme(get().settings.theme ?? "system", get().lowSpec),
@@ -233,15 +259,15 @@ export const useApp = create<AppStore>((set, get) => ({
     if (!token || !model) return;
     // Selecting a model installs it automatically — no trip to Model Management.
     if (!model.installed && model.is_local && model.capabilities && !model.capabilities.includes("embedding")) {
-      set({ toast: { message: `Installing ${model.display_name}…`, tone: "info" } });
+      get().showToast(`Installing ${model.display_name}…`, "info");
       try {
         await api.pullModel(token, model.name, model.size_bytes, false, (ev) => {
-          if (ev.kind === "status") set({ toast: { message: ev.text, tone: "info" } });
+          if (ev.kind === "status") get().showToast(ev.text, "info");
         });
         await get().refreshModels();
-        set({ toast: { message: `${model.display_name} is ready`, tone: "success" } });
+        get().showToast(`${model.display_name} is ready`, "success");
       } catch (e) {
-        set({ toast: { message: String(e), tone: "error" } });
+        get().showToast(String(e), "error");
         return;
       }
     }

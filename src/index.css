@@ -268,6 +268,11 @@ button { cursor: pointer; }
   .surface-2 img, canvas { max-width: 100%; }
 }
 
+/* Notice behavior aligned with the rea.tools interaction reference. */
+@keyframes toast-lift { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.nexus-toast { animation: toast-lift 220ms cubic-bezier(0.16, 1, 0.3, 1) both; cursor: pointer; }
+.nexus-toast:hover { border-color: var(--primary-line) !important; }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

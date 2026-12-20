@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, MessageSquare, Plus, QrCode, Radio, Send, ShieldCheck, Trash2, WifiOff } from "lucide-react";
+import {
+  Copy, MessageSquare, Plus, QrCode, Radio, Send, ShieldCheck,
+  Trash2, Volume2, VolumeX, WifiOff,
+} from "lucide-react";
 import { api, type Identity, type MeshMessage, type Peer, type Status } from "./ipc";
+import { feedback, isMuted, setMuted } from "./feedback";
+
+type Toast = { id: number; text: string; tone: "info" | "error" | "success" };
 
 export default function App() {
   const [identity, setIdentity] = useState<Identity | null>(null);
@@ -12,11 +18,49 @@ export default function App() {
   const [pairUrl, setPairUrl] = useState("");
   const [qr, setQr] = useState("");
   const [showQr, setShowQr] = useState(false);
-  const [error, setError] = useState("");
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [busy, setBusy] = useState(false);
+  const [muted, setMutedState] = useState(isMuted());
   const bottom = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLInputElement>(null);
+  const qrButton = useRef<HTMLButtonElement>(null);
+  const timers = useRef(new Map<number, number>());
+  const scheduled = useRef(false);
+  const progress = useRef<HTMLDivElement>(null);
+  const progressHost = useRef<HTMLElement>(null);
 
-  const refresh = useCallback(async () => {
+  // Live-region notices behave like the reference: visible text, restored after 2s,
+  // paused while hovered so it can actually be read.
+  const notify = useCallback((text: string, tone: Toast["tone"] = "info") => {
+    const id = Date.now() + Math.random();
+    setToasts((list) => [...list.slice(-2), { id, text, tone }]);
+    const timer = window.setTimeout(() => {
+      setToasts((list) => list.filter((t) => t.id !== id));
+      timers.current.delete(id);
+    }, 2000);
+    timers.current.set(id, timer);
+  }, []);
+
+  const pauseToasts = () => {
+    for (const timer of timers.current.values()) window.clearTimeout(timer);
+    timers.current.clear();
+  };
+  const resumeToasts = () => {
+    for (const id of timers.current.keys()) {
+      timers.current.set(id, window.setTimeout(() => {
+        setToasts((list) => list.filter((t) => t.id !== id));
+        timers.current.delete(id);
+      }, 2000));
+    }
+  };
+  const dismissToast = (id: number) => {
+    const timer = timers.current.get(id);
+    if (timer !== undefined) window.clearTimeout(timer);
+    timers.current.delete(id);
+    setToasts((list) => list.filter((t) => t.id !== id));
+  };
+
+  const load = useCallback(async () => {
     const [s, p] = await Promise.all([
       api.status().catch(() => null),
       api.peers().catch(() => [] as Peer[]),
@@ -26,10 +70,20 @@ export default function App() {
     setSelected((cur) => (cur && p.some((x) => x.id === cur) ? cur : (p[0]?.id ?? null)));
   }, []);
 
+  // rAF-throttled, like the reference's layout updates: many triggers, one pass.
+  const scheduleLoad = useCallback(() => {
+    if (scheduled.current) return;
+    scheduled.current = true;
+    window.requestAnimationFrame(() => {
+      scheduled.current = false;
+      void load();
+    });
+  }, [load]);
+
   useEffect(() => {
-    void api.identity().then(setIdentity).catch((e) => setError(String(e)));
-    void refresh();
-  }, [refresh]);
+    void api.identity().then(setIdentity).catch((e) => notify(String(e), "error"));
+    void load();
+  }, [load, notify]);
 
   useEffect(() => {
     if (!selected) { setMessages([]); return; }
@@ -39,21 +93,78 @@ export default function App() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       void api.poll()
-        .then((n) => { if (n > 0 && selected) void api.messages(selected).then(setMessages).catch(() => undefined); })
+        .then((n) => {
+          if (n > 0) {
+            feedback("receive");
+            if (selected) void api.messages(selected).then(setMessages).catch(() => undefined);
+          }
+        })
         .catch(() => undefined);
-      void refresh();
+      scheduleLoad();
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [refresh, selected]);
+  }, [scheduleLoad, selected]);
 
-  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bottom.current?.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
+  }, [messages.length]);
 
-  async function run(action: () => Promise<unknown>, ok?: string) {
+  // Auto-advancing progress from the reference, adapted to the 2s poll interval.
+  useEffect(() => {
+    const host = progressHost.current;
+    const bar = progress.current;
+    if (!host || !bar) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let animation: Animation | null = null;
+    const stop = () => { animation?.cancel(); animation = null; };
+    const play = () => {
+      stop();
+      if (still.matches) return;
+      animation = bar.animate(
+        [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
+        { duration: 2000, easing: "linear" },
+      );
+      animation.onfinish = play;
+    };
+    const pause = () => animation?.pause();
+    const resume = () => animation?.play();
+    const change = () => (still.matches ? stop() : play());
+    host.addEventListener("pointerenter", pause);
+    host.addEventListener("pointerleave", resume);
+    host.addEventListener("focusin", stop);
+    still.addEventListener("change", change);
+    play();
+    return () => {
+      stop();
+      host.removeEventListener("pointerenter", pause);
+      host.removeEventListener("pointerleave", resume);
+      host.removeEventListener("focusin", stop);
+      still.removeEventListener("change", change);
+    };
+  }, [status?.running]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && showQr) { setShowQr(false); qrButton.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showQr]);
+
+  async function run(action: () => Promise<unknown>, ok?: { text?: string; tone?: Toast["tone"]; cue?: "pair" | "send" | "error" }) {
     setBusy(true);
-    setError("");
-    try { await action(); if (ok) setError(ok); await refresh(); }
-    catch (e) { setError(String(e).replace(/^Error:\s*/, "")); }
-    finally { setBusy(false); }
+    try {
+      await action();
+      if (ok) {
+        if (ok.text) notify(ok.text, ok.tone ?? "success");
+        if (ok.cue) feedback(ok.cue);
+      }
+      scheduleLoad();
+    } catch (e) {
+      notify(String(e).replace(/^Error:\s*/, ""), "error");
+      feedback("error");
+    } finally { setBusy(false); }
   }
 
   async function start() {
@@ -61,6 +172,7 @@ export default function App() {
       await api.start();
       setQr(await api.qr());
       setShowQr(true);
+      window.requestAnimationFrame(() => qrButton.current?.focus({ preventScroll: true }));
     });
   }
 
@@ -68,35 +180,59 @@ export default function App() {
     e.preventDefault();
     if (!pairUrl.trim()) return;
     const url = pairUrl.trim();
-    await run(async () => { await api.pair(url); setPairUrl(""); }, "Paired with peer");
+    await run(async () => { await api.pair(url); setPairUrl(""); }, { text: "Paired with peer", cue: "pair" });
   }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!selected || !draft.trim()) return;
     const text = draft;
+    const peer = selected;
     setDraft("");
-    await run(async () => {
-      await api.send(selected, text);
-      setMessages(await api.messages(selected));
-    });
+    await run(
+      async () => {
+        await api.send(peer, text);
+        setMessages(await api.messages(peer));
+      },
+      { cue: "send" },
+    );
   }
 
   const active = peers.find((p) => p.id === selected) ?? null;
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className="topbar" ref={progressHost as React.RefObject<HTMLElement>}>
         <div className="brand"><span className="diamond" /> NEXUS <b>MESH</b></div>
         <div className="t-micro">PRIVATE LAN CHANNEL</div>
         <div className="spacer" />
-        <span className={status?.running ? "pill live" : "pill"} >
+        <span className={status?.running ? "pill live" : "pill"}>
           {status?.running ? <Radio size={11} /> : <WifiOff size={11} />}
           {status?.running ? "LISTENING" : "STOPPED"}
         </span>
+        <button
+          className="icon"
+          aria-label={muted ? "Unmute feedback" : "Mute feedback"}
+          title={muted ? "Unmute feedback" : "Mute feedback"}
+          onClick={() => { const next = !muted; setMuted(next); setMutedState(next); }}
+        >
+          {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+        </button>
+        <div className="poll-track" aria-hidden><div className="poll-bar" ref={progress} /></div>
       </header>
 
-      {error && <div className="notice" role="status">{error}</div>}
+      <div className="toast-stack" onPointerEnter={pauseToasts} onPointerLeave={resumeToasts}>
+        {toasts.map((t) => (
+          <button
+            key={t.id}
+            className={`toast ${t.tone}`}
+            role={t.tone === "error" ? "alert" : "status"}
+            onClick={() => dismissToast(t.id)}
+          >
+            {t.text}
+          </button>
+        ))}
+      </div>
 
       {!status?.running ? (
         <main className="onboard">
@@ -125,8 +261,8 @@ export default function App() {
               <p className="device">{status.name}</p>
               <p className="mono faint">{status.device_id}</p>
               <div className="row gap">
-                <button className="btn" onClick={() => setShowQr((v) => !v)}><QrCode size={13} /> QR code</button>
-                <button className="btn" onClick={() => { void navigator.clipboard?.writeText(status.url); }}>
+                <button ref={qrButton} className="btn" onClick={() => setShowQr((v) => !v)}><QrCode size={13} /> QR code</button>
+                <button className="btn" onClick={() => { void navigator.clipboard?.writeText(status.url); notify("Pairing link copied"); }}>
                   <Copy size={13} /> Copy link
                 </button>
               </div>
@@ -134,7 +270,7 @@ export default function App() {
 
             {showQr && (
               <section className="qrbox">
-                <div className="qr" dangerouslySetInnerHTML={{ __html: qr }} />
+                <div className="qr scan" dangerouslySetInnerHTML={{ __html: qr }} />
                 <p className="t-micro center">SCAN TO PAIR · {status.queued} QUEUED</p>
               </section>
             )}
@@ -160,7 +296,10 @@ export default function App() {
                 <button
                   key={p.id}
                   className={p.id === selected ? "peer active" : "peer"}
-                  onClick={() => setSelected(p.id)}
+                  onClick={() => {
+                    setSelected(p.id);
+                    window.requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
+                  }}
                 >
                   <span className="avatar">{p.name.slice(-2).toUpperCase()}</span>
                   <span className="peer-meta">
@@ -192,7 +331,10 @@ export default function App() {
                     className="icon"
                     aria-label="Remove contact"
                     title="Remove contact"
-                    onClick={() => void run(async () => { await api.removePeer(active.id); }, "Contact removed")}
+                    onClick={() => void run(
+                      async () => { await api.removePeer(active.id); },
+                      { text: "Contact removed" },
+                    )}
                   ><Trash2 size={14} /></button>
                 </div>
                 <div className="thread">
@@ -210,6 +352,7 @@ export default function App() {
                 </div>
                 <form className="composer" onSubmit={send}>
                   <input
+                    ref={composer}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder="Write a message…"
@@ -226,6 +369,7 @@ export default function App() {
 
       <footer className="footer mono">
         {identity ? `${identity.device_id} · local-only · AES-256-GCM` : "NEXUS MESH"}
+        <span className="terminal-cursor" aria-hidden />
       </footer>
     </div>
   );

@@ -284,6 +284,12 @@ pub fn run() {
                     inbox: Mutex::new(Vec::new()),
                 }),
             });
+            // Make the window impossible to miss on launch (it can otherwise
+            // end up hidden behind another workspace or unmapped).
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

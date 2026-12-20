@@ -112,10 +112,16 @@ export default function App() {
           </Suspense>
         </div>
       </main>
-      {toast && <div className={cn("fixed bottom-5 left-1/2 z-[60] flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-md border px-4 py-2.5 text-xs",
-        toast.tone === "error" ? "border-[color-mix(in_srgb,var(--red)_40%,transparent)] bg-[var(--surface-2)] text-[var(--red)]"
-          : toast.tone === "success" ? "border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[var(--surface-2)] text-[var(--green)]"
-          : "border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--ink)]")}>
+      {toast && <div
+        className={cn("nexus-toast fixed bottom-5 left-1/2 z-[60] flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-md border px-4 py-2.5 text-xs",
+          toast.tone === "error" ? "border-[color-mix(in_srgb,var(--red)_40%,transparent)] bg-[var(--surface-2)] text-[var(--red)]"
+            : toast.tone === "success" ? "border-[color-mix(in_srgb,var(--green)_35%,transparent)] bg-[var(--surface-2)] text-[var(--green)]"
+            : "border-[var(--line-strong)] bg-[var(--surface-2)] text-[var(--ink)]")}
+        role={toast.tone === "error" ? "alert" : "status"}
+        onPointerEnter={() => useApp.getState().pauseToast()}
+        onPointerLeave={() => useApp.getState().resumeToast()}
+        onClick={() => useApp.getState().dismissToast()}
+      >
         {toast.tone === "error" ? <AlertCircle size={14} /> : toast.tone === "success" ? <CheckCircle2 size={14} /> : <Info size={14} />}
         <span className="max-w-[70vw] truncate">{toast.message}</span>
       </div>}
