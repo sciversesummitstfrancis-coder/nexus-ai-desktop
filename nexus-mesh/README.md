@@ -14,6 +14,10 @@ It is a separate Tauri app from NEXUS AI, but speaks the same mesh protocol, so 
 
 Tier 1 only: same-LAN, explicitly paired devices. Bluetooth/Wi-Fi Direct and multi-hop relay are not implemented.
 
+Both this app and NEXUS AI's in-app Mesh tab listen on port 17891. Run one of them at a time on the
+same machine. On Android, the listener stays alive only while the app is in the foreground; there is
+no background service yet.
+
 ## Run
 
 Desktop (development):
