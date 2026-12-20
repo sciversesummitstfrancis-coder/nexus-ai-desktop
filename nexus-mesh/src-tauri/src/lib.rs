@@ -4,6 +4,8 @@
 mod db;
 mod mesh;
 
+use argon2::password_hash::SaltString;
+use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use rusqlite::Connection;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
@@ -16,6 +18,19 @@ pub struct AppState {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Account {
+    pub id: String,
+    pub username: String,
+    pub real_name: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AccountSession {
+    pub token: String,
+    pub account: Account,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Identity {
     pub device_id: String,
     pub name: String,
@@ -23,7 +38,118 @@ pub struct Identity {
     pub secret: String,
 }
 
+fn hash_password(password: &str) -> Result<String, String> {
+    if password.len() < 10 {
+        return Err("Password must be at least 10 characters".into());
+    }
+    let salt: [u8; 16] = rand::random();
+    let salt = SaltString::encode_b64(&salt).map_err(|e| e.to_string())?;
+    Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| e.to_string())
+}
+
+fn new_session(conn: &Connection, account_id: &str) -> Result<String, String> {
+    let bytes: [u8; 32] = rand::random();
+    let token = SaltString::encode_b64(&bytes).map_err(|e| e.to_string())?.to_string();
+    conn.execute(
+        "INSERT INTO sessions (token,account_id,created_at) VALUES (?1,?2,?3)",
+        rusqlite::params![token, account_id, db::now()],
+    ).map_err(|e| e.to_string())?;
+    Ok(token)
+}
+
+fn account_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {
+    Ok(Account {
+        id: row.get(0)?,
+        username: row.get(1)?,
+        real_name: row.get(2)?,
+    })
+}
+
+fn valid_username(username: &str) -> bool {
+    username.len() >= 3 && username.len() <= 24 &&
+        username.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+#[tauri::command]
+fn account_setup_needed(state: State<'_, AppState>) -> Result<bool, String> {
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let count: i64 = db.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    Ok(count == 0)
+}
+
+#[tauri::command]
+fn account_register(
+    state: State<'_, AppState>,
+    username: String,
+    real_name: String,
+    password: String,
+) -> Result<AccountSession, String> {
+    let username = username.trim().to_lowercase();
+    let real_name = real_name.trim().to_string();
+    if !valid_username(&username) {
+        return Err("Username must be 3–24 letters, numbers, _ or -".into());
+    }
+    if real_name.is_empty() || real_name.len() > 48 {
+        return Err("Enter your real name (up to 48 characters)".into());
+    }
+    let hash = hash_password(&password)?;
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let id = uuid::Uuid::new_v4().to_string();
+    db.execute(
+        "INSERT INTO accounts (id,username,real_name,password_hash,created_at) VALUES (?1,?2,?3,?4,?5)",
+        rusqlite::params![id, username, real_name, hash, db::now()],
+    ).map_err(|e| if e.to_string().contains("UNIQUE") { "That username is taken".into() } else { e.to_string() })?;
+    let token = new_session(&db, &id)?;
+    db::meta_set(&db, "account_username", &username)?;
+    let account = db.query_row(
+        "SELECT id,username,real_name FROM accounts WHERE id=?1", [&id], account_from_row,
+    ).map_err(|e| e.to_string())?;
+    Ok(AccountSession { token, account })
+}
+
+#[tauri::command]
+fn account_login(state: State<'_, AppState>, username: String, password: String) -> Result<AccountSession, String> {
+    let username = username.trim().to_lowercase();
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let (id, hash): (String, String) = db.query_row(
+        "SELECT id,password_hash FROM accounts WHERE username=?1", [&username],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    ).map_err(|_| "Wrong username or password".to_string())?;
+    let parsed = PasswordHash::new(&hash).map_err(|_| "Stored password is invalid".to_string())?;
+    if Argon2::default().verify_password(password.as_bytes(), &parsed).is_err() {
+        return Err("Wrong username or password".into());
+    }
+    let token = new_session(&db, &id)?;
+    db::meta_set(&db, "account_username", &username)?;
+    let account = db.query_row(
+        "SELECT id,username,real_name FROM accounts WHERE id=?1", [&id], account_from_row,
+    ).map_err(|e| e.to_string())?;
+    Ok(AccountSession { token, account })
+}
+
+#[tauri::command]
+fn account_me(state: State<'_, AppState>, token: String) -> Result<Account, String> {
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    let id: String = db.query_row("SELECT account_id FROM sessions WHERE token=?1", [&token], |r| r.get(0))
+        .map_err(|_| "Session expired".to_string())?;
+    db.query_row("SELECT id,username,real_name FROM accounts WHERE id=?1", [&id], account_from_row)
+        .map_err(|_| "Account not found".to_string())
+}
+
+#[tauri::command]
+fn account_logout(state: State<'_, AppState>, token: String) -> Result<(), String> {
+    let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+    db.execute("DELETE FROM sessions WHERE token=?1", [&token]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn local_name(conn: &Connection) -> String {
+    // Display identity is the account username, as requested.
+    let username = db::meta_get(conn, "account_username");
+    if !username.is_empty() { return username; }
     let stored = db::meta_get(conn, "name");
     if !stored.is_empty() {
         return stored;
@@ -79,7 +205,11 @@ fn mesh_start(state: State<'_, AppState>) -> Result<String, String> {
     let device_id = secret[..12.min(secret.len())].to_string();
     *state.runtime.secret.lock().unwrap() = secret.clone();
     *state.runtime.device_id.lock().unwrap() = device_id;
-    mesh::start(Arc::clone(&state.runtime), secret.clone())?;
+    let username = {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        local_name(&db)
+    };
+    mesh::start(Arc::clone(&state.runtime), secret.clone(), username)?;
     Ok(mesh::invite_url(&secret))
 }
 
@@ -122,6 +252,25 @@ fn mesh_qr_svg(state: State<'_, AppState>) -> Result<String, String> {
         return Err("Start Mesh first".into());
     }
     mesh::qr_svg(&mesh::invite_url(&secret))
+}
+
+/// Import LAN-discovered accounts as contacts. No QR pairing required.
+#[tauri::command]
+fn mesh_discovered(state: State<'_, AppState>) -> Result<Vec<mesh::Peer>, String> {
+    let found: Vec<mesh::Discovered> = state.runtime.discovered.lock().unwrap().drain(..).collect();
+    {
+        let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
+        let key = mesh::channel_key_hex();
+        for p in &found {
+            let _ = db.execute(
+                "INSERT INTO peers (id,name,address,device_id,secret,created_at,last_seen)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7)
+                 ON CONFLICT(id) DO UPDATE SET name=excluded.name,address=excluded.address,last_seen=excluded.last_seen",
+                rusqlite::params![p.device_id, p.username, p.address, p.device_id, key, db::now(), p.last_seen],
+            );
+        }
+    }
+    mesh_peers(state)
 }
 
 #[tauri::command]
@@ -282,6 +431,7 @@ pub fn run() {
                     secret: Mutex::new(secret),
                     device_id: Mutex::new(device_id),
                     inbox: Mutex::new(Vec::new()),
+                    discovered: Mutex::new(Vec::new()),
                 }),
             });
             // Make the window impossible to miss on launch (it can otherwise
@@ -293,12 +443,18 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            account_setup_needed,
+            account_register,
+            account_login,
+            account_me,
+            account_logout,
             identity,
             set_name,
             mesh_start,
             mesh_stop,
             mesh_status,
             mesh_qr_svg,
+            mesh_discovered,
             mesh_pair,
             mesh_peers,
             mesh_rename_peer,

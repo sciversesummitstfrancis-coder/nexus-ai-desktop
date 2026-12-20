@@ -5,6 +5,7 @@
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use base64::Engine;
+use sha2::{Digest, Sha256};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -14,7 +15,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const PORT: u16 = 17891;
+pub const DISCOVERY_PORT: u16 = 17892;
 const NONCE_LEN: usize = 12;
+/// Shared LAN channel passphrase. Discovery-based chats use this; explicitly
+/// paired peers keep their own per-pair secret (stronger, optional).
+const CHANNEL_PASSPHRASE: &str = "nexus-mesh-lan";
 
 #[derive(Default)]
 pub struct Runtime {
@@ -22,6 +27,7 @@ pub struct Runtime {
     pub secret: Mutex<String>,
     pub device_id: Mutex<String>,
     pub inbox: Mutex<Vec<Incoming>>,
+    pub discovered: Mutex<Vec<Discovered>>,
 }
 
 #[derive(Clone, Debug)]
@@ -47,6 +53,14 @@ pub struct Message {
     pub content: String,
     pub state: String,
     pub created_at: String,
+}
+
+#[derive(Debug, Serialize, Clone)]
+pub struct Discovered {
+    pub device_id: String,
+    pub username: String,
+    pub address: String,
+    pub last_seen: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -106,6 +120,58 @@ pub fn invite_url(secret: &str) -> String {
     format!("http://{}:{PORT}/m?t={secret}", lan_ip())
 }
 
+/// Key shared by accounts that discovered each other on the LAN. Pairing
+/// remains available for a stronger per-pair secret.
+pub fn channel_key_hex() -> String {
+    hex::encode(Sha256::digest(CHANNEL_PASSPHRASE.as_bytes()))
+}
+
+/// UDP announcement: no pairing required. Peers appear from the username they
+/// registered, which is also the identity shown in the chat list.
+fn start_discovery(runtime: Arc<Runtime>, username: String) -> Result<(), String> {
+    use std::net::UdpSocket;
+    let socket = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT))
+        .map_err(|e| format!("Could not open discovery port {DISCOVERY_PORT}: {e}"))?;
+    socket.set_broadcast(true).map_err(|e| e.to_string())?;
+    socket.set_read_timeout(Some(Duration::from_millis(300))).map_err(|e| e.to_string())?;
+
+    std::thread::spawn(move || {
+        let device = runtime.device_id.lock().unwrap().clone();
+        let announce = serde_json::json!({
+            "device_id": device,
+            "username": username,
+            "port": PORT,
+        }).to_string();
+        let target = format!("255.255.255.255:{DISCOVERY_PORT}");
+        let mut buf = [0u8; 4096];
+        let mut last_announce = std::time::Instant::now()
+            .checked_sub(Duration::from_secs(3))
+            .unwrap_or_else(std::time::Instant::now);
+        while runtime.running.load(Ordering::SeqCst) {
+            if last_announce.elapsed() >= Duration::from_secs(3) {
+                let _ = socket.send_to(announce.as_bytes(), &target);
+                last_announce = std::time::Instant::now();
+            }
+            if let Ok((n, from)) = socket.recv_from(&mut buf) {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&buf[..n]) {
+                    let id = v.get("device_id").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    let name = v.get("username").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                    if id.is_empty() || name.is_empty() || id == runtime.device_id.lock().unwrap().as_str() {
+                        continue;
+                    }
+                    let address = format!("{}:{}", from.ip(), v.get("port").and_then(|x| x.as_u64()).unwrap_or(PORT as u64));
+                    let entry = Discovered { device_id: id, username: name, address, last_seen: crate::db::now() };
+                    let mut list = runtime.discovered.lock().unwrap();
+                    list.retain(|p| p.device_id != entry.device_id);
+                    list.push(entry);
+                    if list.len() > 50 { list.remove(0); }
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
 pub fn qr_svg(url: &str) -> Result<String, String> {
     let qr = qrcode::QrCode::new(url).map_err(|e| e.to_string())?;
     Ok(qr
@@ -118,7 +184,7 @@ pub fn qr_svg(url: &str) -> Result<String, String> {
 }
 
 /// Open the LAN listener. The secret doubles as the bearer token and cipher key.
-pub fn start(runtime: Arc<Runtime>, secret: String) -> Result<(), String> {
+pub fn start(runtime: Arc<Runtime>, secret: String, username: String) -> Result<(), String> {
     if runtime.running.load(Ordering::SeqCst) {
         return Ok(());
     }
@@ -126,7 +192,9 @@ pub fn start(runtime: Arc<Runtime>, secret: String) -> Result<(), String> {
     let listener = TcpListener::bind(("0.0.0.0", PORT)).map_err(|e| format!("Could not open mesh port {PORT}: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     runtime.running.store(true, Ordering::SeqCst);
+    let listener_runtime = Arc::clone(&runtime);
     std::thread::spawn(move || {
+        let runtime = listener_runtime;
         while runtime.running.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
@@ -161,6 +229,7 @@ pub fn start(runtime: Arc<Runtime>, secret: String) -> Result<(), String> {
             }
         }
     });
+    start_discovery(Arc::clone(&runtime), username)?;
     Ok(())
 }
 

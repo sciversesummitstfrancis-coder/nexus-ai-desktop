@@ -1,22 +1,24 @@
 # NEXUS Mesh
 
-A **standalone** offline LAN messenger. No account, no phone number, no cloud server, no internet required.
-It is a separate Tauri app from NEXUS AI, but speaks the same mesh protocol, so the two can pair and message each other.
+A standalone, offline LAN messenger with a familiar WhatsApp-style chat UI. No cloud server, no phone number.
 
-## What it is
+## Accounts first
 
-- One local identity stored in a single SQLite file.
-- A LAN listener on port **17891** that accepts only requests carrying the pairing secret.
-- AES-256-GCM messages (`base64(nonce || ciphertext || tag)`) — identical wire format to NEXUS AI Mesh.
-- QR / link pairing. The pairing secret is both the bearer token and the cipher key.
-- Delivery states: `delivered` (peer accepted) or `queued` (peer unreachable).
-- Desktop and Android builds from this one codebase.
+On first launch you create a local account:
 
-Tier 1 only: same-LAN, explicitly paired devices. Bluetooth/Wi-Fi Direct and multi-hop relay are not implemented.
+- **Real name** — stored on this device
+- **Username** — your identity on the network; this is what everyone sees in chat
+- **Password** — Argon2id hash, stored locally, never sent anywhere
 
-Both this app and NEXUS AI's in-app Mesh tab listen on port 17891. Run one of them at a time on the
-same machine. On Android, the listener stays alive only while the app is in the foreground; there is
-no background service yet.
+Display name is the username, exactly as requested. There is no remote authentication server.
+
+## No pairing required
+
+Start the channel once. Every account on the same LAN announces its username over UDP discovery
+and appears automatically in the contact list. Tap a contact and chat. Explicit QR/link pairing is
+still available under **Pair manually with a QR link** for a stronger per-pair secret.
+
+Discovery chats use a shared LAN channel key. Manually paired chats use their own AES-256-GCM secret.
 
 ## Run
 
@@ -45,23 +47,18 @@ npm run tauri android init          # once
 npm run tauri android build --debug --apk --target aarch64
 ```
 
-The APK lands under `src-tauri/gen/android/app/build/outputs/apk/`.
+## UI
 
-## Use
+WhatsApp-like layout: contact list with search, thread with incoming/outgoing bubbles, ticks,
+timestamps, day marker, emoji button and green send action. Dark WhatsApp palette
+(`#0b141a`, `#1f2c34`, `#005c4b`, accent `#00a884`). Mobile switches between list and thread.
 
-1. **Start mesh** on device A. A QR code and a `http://<lan-ip>:17891/m?t=<secret>` link appear.
-2. On device B, paste that link into **Pair a peer** (or use NEXUS AI → Mesh → Pair).
-3. Select the contact and send. Messages are kept locally in `mesh.db`.
+Interaction timing (2 s notices with hover pause, reduced-motion opt-out, progress pause on hover,
+focus management, original sound/haptics) is documented in `MOTION.md`.
 
-Nothing leaves the LAN. Outgoing messages are encrypted before they touch the socket.
-
-## Why a separate app
-
-Mesh used to live inside NEXUS AI. Splitting it means messaging can run without loading the
-AI runtime, models, or study tools, and it can ship as a small phone app. NEXUS AI keeps its
-own Mesh tab for compatibility; both use the same port, pairing URL format and cipher.
+Two caveats: both NEXUS AI and Mesh listen on port 17891, so run one at a time on the same machine;
+on Android the listener lives only while the app is in the foreground.
 
 ## Data
 
-`app_data_dir/mesh.db` — `meta` (identity), `peers`, `messages`. No telemetry, no analytics,
-no remote endpoints. Back it up by copying that one file.
+`app_data_dir/mesh.db` — accounts, sessions, peers and messages. No telemetry, no analytics, no remote endpoints.

@@ -1,50 +1,125 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Copy, MessageSquare, Plus, QrCode, Radio, Send, ShieldCheck,
-  Trash2, Volume2, VolumeX, WifiOff,
+  ArrowLeft, Check, CheckCheck, LogOut, MessageCircle, MoreVertical,
+  Radio, Search, Send, Smile, Volume2, VolumeX,
 } from "lucide-react";
-import { api, type Identity, type MeshMessage, type Peer, type Status } from "./ipc";
+import {
+  api, type Account, type MeshMessage, type Peer, type Status,
+} from "./ipc";
 import { feedback, isMuted, setMuted } from "./feedback";
 
 type Toast = { id: number; text: string; tone: "info" | "error" | "success" };
+const TOKEN_KEY = "nexus-mesh-token";
+
+function initials(name: string): string {
+  const parts = name.trim().split(/[\s_.-]+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
+}
+
+function stamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function Auth({ onAuth }: { onAuth: (session: { token: string; account: Account }) => void }) {
+  const [setup, setSetup] = useState<boolean | null>(null);
+  const [registering, setRegistering] = useState(true);
+  const [realName, setRealName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => { void api.setupNeeded().then(setSetup).catch((e) => setError(String(e))); }, []);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const session = registering
+        ? await api.register(username, realName, password)
+        : await api.login(username, password);
+      localStorage.setItem(TOKEN_KEY, session.token);
+      onAuth(session);
+    } catch (err) {
+      setError(String(err).replace(/^Error:\s*/, ""));
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="auth">
+      <div className="auth-panel">
+        <div className="auth-brand"><span className="auth-mark">N</span> NEXUS <b>Mesh</b></div>
+        <div className="auth-hero">
+          <div className="auth-bubble left">Hey — are you on the LAN?</div>
+          <div className="auth-bubble right">Yes. No account server, just us. <CheckCheck size={13} /></div>
+        </div>
+        <h1>{setup ? "Create your account" : "Welcome back"}</h1>
+        <p className="auth-sub">
+          Your username is your identity on this network. It is what everyone sees in chat.
+        </p>
+        <form onSubmit={submit} className="auth-form">
+          {registering && (
+            <label>Real name
+              <input value={realName} onChange={(e) => setRealName(e.target.value)} placeholder="Aarav Sharma" autoComplete="name" />
+            </label>
+          )}
+          <label>Username
+            <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="aarav" autoComplete="username" />
+          </label>
+          <label>Password
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 10 characters" autoComplete={registering ? "new-password" : "current-password"} />
+          </label>
+          {error && <p className="auth-error" role="alert">{error}</p>}
+          <button className="send-btn wide" type="submit" disabled={busy}>
+            {busy ? "One moment…" : registering ? "Create account" : "Log in"}
+          </button>
+        </form>
+        <button className="auth-switch" onClick={() => { setRegistering((v) => !v); setError(""); }}>
+          {registering ? "Already have an account? Log in" : "New here? Create an account"}
+        </button>
+        <p className="auth-foot">Private by design · stored only on this device</p>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
-  const [identity, setIdentity] = useState<Identity | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [peers, setPeers] = useState<Peer[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [messages, setMessages] = useState<MeshMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [pairUrl, setPairUrl] = useState("");
+  const [search, setSearch] = useState("");
+  const [mobileChat, setMobileChat] = useState(false);
   const [qr, setQr] = useState("");
-  const [showQr, setShowQr] = useState(false);
+  const [showPair, setShowPair] = useState(false);
+  const [pairUrl, setPairUrl] = useState("");
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [busy, setBusy] = useState(false);
   const [muted, setMutedState] = useState(isMuted());
   const bottom = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLInputElement>(null);
-  const qrButton = useRef<HTMLButtonElement>(null);
   const timers = useRef(new Map<number, number>());
   const scheduled = useRef(false);
   const progress = useRef<HTMLDivElement>(null);
   const progressHost = useRef<HTMLElement>(null);
 
-  // Live-region notices behave like the reference: visible text, restored after 2s,
-  // paused while hovered so it can actually be read.
   const notify = useCallback((text: string, tone: Toast["tone"] = "info") => {
     const id = Date.now() + Math.random();
     setToasts((list) => [...list.slice(-2), { id, text, tone }]);
-    const timer = window.setTimeout(() => {
+    timers.current.set(id, window.setTimeout(() => {
       setToasts((list) => list.filter((t) => t.id !== id));
       timers.current.delete(id);
-    }, 2000);
-    timers.current.set(id, timer);
+    }, 2000));
   }, []);
-
-  const pauseToasts = () => {
-    for (const timer of timers.current.values()) window.clearTimeout(timer);
-    timers.current.clear();
-  };
+  const pauseToasts = () => { for (const t of timers.current.values()) window.clearTimeout(t); timers.current.clear(); };
   const resumeToasts = () => {
     for (const id of timers.current.keys()) {
       timers.current.set(id, window.setTimeout(() => {
@@ -54,36 +129,51 @@ export default function App() {
     }
   };
   const dismissToast = (id: number) => {
-    const timer = timers.current.get(id);
-    if (timer !== undefined) window.clearTimeout(timer);
+    const t = timers.current.get(id);
+    if (t !== undefined) window.clearTimeout(t);
     timers.current.delete(id);
-    setToasts((list) => list.filter((t) => t.id !== id));
+    setToasts((list) => list.filter((x) => x.id !== id));
   };
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const stored = localStorage.getItem(TOKEN_KEY);
+    if (stored) {
+      void api.me(stored)
+        .then((acc) => { setToken(stored); setAccount(acc); })
+        .catch(() => localStorage.removeItem(TOKEN_KEY))
+        .finally(() => setAuthReady(true));
+    } else setAuthReady(true);
+  }, []);
+
+  const load = useCallback(async (active: string | null) => {
     const [s, p] = await Promise.all([
       api.status().catch(() => null),
       api.peers().catch(() => [] as Peer[]),
     ]);
     if (s) setStatus(s);
-    setPeers(p);
-    setSelected((cur) => (cur && p.some((x) => x.id === cur) ? cur : (p[0]?.id ?? null)));
+    if (s?.running) {
+      const found = await api.discovered().catch(() => [] as Peer[]);
+      const merged = [...p];
+      for (const f of found) if (!merged.some((x) => x.id === f.id)) merged.push(f);
+      setPeers(merged);
+      setSelected((cur) => (cur && merged.some((x) => x.id === cur) ? cur : (merged[0]?.id ?? null)));
+    } else {
+      setPeers(p);
+      setSelected((cur) => (cur && p.some((x) => x.id === cur) ? cur : (p[0]?.id ?? null)));
+    }
+    void active;
   }, []);
 
-  // rAF-throttled, like the reference's layout updates: many triggers, one pass.
   const scheduleLoad = useCallback(() => {
     if (scheduled.current) return;
     scheduled.current = true;
-    window.requestAnimationFrame(() => {
-      scheduled.current = false;
-      void load();
-    });
-  }, [load]);
+    window.requestAnimationFrame(() => { scheduled.current = false; void load(selected); });
+  }, [load, selected]);
 
   useEffect(() => {
-    void api.identity().then(setIdentity).catch((e) => notify(String(e), "error"));
-    void load();
-  }, [load, notify]);
+    if (!token) return;
+    void load(null);
+  }, [token, load]);
 
   useEffect(() => {
     if (!selected) { setMessages([]); return; }
@@ -91,26 +181,21 @@ export default function App() {
   }, [selected]);
 
   useEffect(() => {
+    if (!token) return;
     const timer = window.setInterval(() => {
-      void api.poll()
-        .then((n) => {
-          if (n > 0) {
-            feedback("receive");
-            if (selected) void api.messages(selected).then(setMessages).catch(() => undefined);
-          }
-        })
-        .catch(() => undefined);
+      void api.poll().then((n) => {
+        if (n > 0) { feedback("receive"); if (selected) void api.messages(selected).then(setMessages).catch(() => undefined); }
+      }).catch(() => undefined);
       scheduleLoad();
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [scheduleLoad, selected]);
+  }, [token, scheduleLoad, selected]);
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     bottom.current?.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
   }, [messages.length]);
 
-  // Auto-advancing progress from the reference, adapted to the 2s poll interval.
   useEffect(() => {
     const host = progressHost.current;
     const bar = progress.current;
@@ -121,10 +206,7 @@ export default function App() {
     const play = () => {
       stop();
       if (still.matches) return;
-      animation = bar.animate(
-        [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
-        { duration: 2000, easing: "linear" },
-      );
+      animation = bar.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: 2000, easing: "linear" });
       animation.onfinish = play;
     };
     const pause = () => animation?.pause();
@@ -144,22 +226,11 @@ export default function App() {
     };
   }, [status?.running]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && showQr) { setShowQr(false); qrButton.current?.focus(); }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [showQr]);
-
   async function run(action: () => Promise<unknown>, ok?: { text?: string; tone?: Toast["tone"]; cue?: "pair" | "send" | "error" }) {
     setBusy(true);
     try {
       await action();
-      if (ok) {
-        if (ok.text) notify(ok.text, ok.tone ?? "success");
-        if (ok.cue) feedback(ok.cue);
-      }
+      if (ok) { if (ok.text) notify(ok.text, ok.tone ?? "success"); if (ok.cue) feedback(ok.cue); }
       scheduleLoad();
     } catch (e) {
       notify(String(e).replace(/^Error:\s*/, ""), "error");
@@ -171,16 +242,14 @@ export default function App() {
     await run(async () => {
       await api.start();
       setQr(await api.qr());
-      setShowQr(true);
-      window.requestAnimationFrame(() => qrButton.current?.focus({ preventScroll: true }));
-    });
+    }, { text: "LAN channel is live — nearby accounts will appear", cue: "pair" });
   }
 
   async function pair(e: React.FormEvent) {
     e.preventDefault();
     if (!pairUrl.trim()) return;
     const url = pairUrl.trim();
-    await run(async () => { await api.pair(url); setPairUrl(""); }, { text: "Paired with peer", cue: "pair" });
+    await run(async () => { await api.pair(url); setPairUrl(""); setShowPair(false); }, { text: "Contact added", cue: "pair" });
   }
 
   async function send(e: React.FormEvent) {
@@ -189,188 +258,131 @@ export default function App() {
     const text = draft;
     const peer = selected;
     setDraft("");
-    await run(
-      async () => {
-        await api.send(peer, text);
-        setMessages(await api.messages(peer));
-      },
-      { cue: "send" },
-    );
+    await run(async () => {
+      await api.send(peer, text);
+      setMessages(await api.messages(peer));
+    }, { cue: "send" });
   }
 
+  function logout() {
+    if (token) void api.logout(token).catch(() => undefined);
+    localStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setAccount(null);
+    setSelected(null);
+    setPeers([]);
+  }
+
+  if (!authReady) return <div className="auth loading">Preparing your device…</div>;
+  if (!token || !account) return <Auth onAuth={(s) => { setToken(s.token); setAccount(s.account); }} />;
+
   const active = peers.find((p) => p.id === selected) ?? null;
+  const visible = peers.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div className="app">
-      <header className="topbar" ref={progressHost as React.RefObject<HTMLElement>}>
-        <div className="brand"><span className="diamond" /> NEXUS <b>MESH</b></div>
-        <div className="t-micro">PRIVATE LAN CHANNEL</div>
+    <div className="wa-app">
+      <header className="wa-top" ref={progressHost as React.RefObject<HTMLElement>}>
+        <div className="wa-brand"><span className="wa-mark">N</span> NEXUS Mesh</div>
+        <span className="wa-top-user">@{account.username}</span>
         <div className="spacer" />
-        <span className={status?.running ? "pill live" : "pill"}>
-          {status?.running ? <Radio size={11} /> : <WifiOff size={11} />}
-          {status?.running ? "LISTENING" : "STOPPED"}
+        <span className={status?.running ? "wa-live" : "wa-offline"}>
+          <span className="wa-live-dot" /> {status?.running ? "ONLINE" : "OFFLINE"}
         </span>
-        <button
-          className="icon"
-          aria-label={muted ? "Unmute feedback" : "Mute feedback"}
-          title={muted ? "Unmute feedback" : "Mute feedback"}
-          onClick={() => { const next = !muted; setMuted(next); setMutedState(next); }}
-        >
-          {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+        <button className="wa-icon" aria-label={muted ? "Unmute" : "Mute"} onClick={() => { const v = !muted; setMuted(v); setMutedState(v); }}>
+          {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
         </button>
-        <div className="poll-track" aria-hidden><div className="poll-bar" ref={progress} /></div>
+        <button className="wa-icon" aria-label="Log out" title="Log out" onClick={logout}><LogOut size={16} /></button>
+        <div className="wa-progress" aria-hidden><div className="wa-progress-bar" ref={progress} /></div>
       </header>
 
       <div className="toast-stack" onPointerEnter={pauseToasts} onPointerLeave={resumeToasts}>
         {toasts.map((t) => (
-          <button
-            key={t.id}
-            className={`toast ${t.tone}`}
-            role={t.tone === "error" ? "alert" : "status"}
-            onClick={() => dismissToast(t.id)}
-          >
-            {t.text}
-          </button>
+          <button key={t.id} className={`toast ${t.tone}`} role={t.tone === "error" ? "alert" : "status"} onClick={() => dismissToast(t.id)}>{t.text}</button>
         ))}
       </div>
 
       {!status?.running ? (
-        <main className="onboard">
-          <div className="onboard-card">
-            <p className="t-micro">01 / LOCAL CHANNEL</p>
-            <h1>Talk device to device.<br /><span>No server. No account.</span></h1>
-            <p className="lead">
-              NEXUS Mesh opens a private listener on your LAN. Pair another device by scanning its QR code,
-              then exchange AES-256-GCM encrypted messages with zero internet dependency.
-            </p>
-            <ul className="facts">
-              <li><ShieldCheck size={14} /> End-to-end encrypted with the pairing secret</li>
-              <li><WifiOff size={14} /> Works with the internet unplugged</li>
-              <li><MessageSquare size={14} /> Messages queue when a peer is unreachable</li>
-            </ul>
-            <button className="btn primary lg" onClick={() => void start()} disabled={busy}>
-              <Radio size={15} /> {busy ? "Starting…" : "Start mesh"}
-            </button>
+        <main className="wa-start">
+          <div className="wa-start-card">
+            <div className="wa-start-icon"><MessageCircle size={28} /></div>
+            <h2>Your LAN channel is off</h2>
+            <p>Start it once. Accounts on the same network appear automatically — no QR pairing needed.</p>
+            <button className="send-btn wide" onClick={() => void start()} disabled={busy}><Radio size={15} /> Start channel</button>
           </div>
         </main>
       ) : (
-        <div className="shell">
-          <aside className="side">
-            <section className="identity">
-              <p className="t-micro">THIS DEVICE</p>
-              <p className="device">{status.name}</p>
-              <p className="mono faint">{status.device_id}</p>
-              <div className="row gap">
-                <button ref={qrButton} className="btn" onClick={() => setShowQr((v) => !v)}><QrCode size={13} /> QR code</button>
-                <button className="btn" onClick={() => { void navigator.clipboard?.writeText(status.url); notify("Pairing link copied"); }}>
-                  <Copy size={13} /> Copy link
-                </button>
-              </div>
-            </section>
-
-            {showQr && (
-              <section className="qrbox">
-                <div className="qr scan" dangerouslySetInnerHTML={{ __html: qr }} />
-                <p className="t-micro center">SCAN TO PAIR · {status.queued} QUEUED</p>
-              </section>
-            )}
-
-            <section className="pair">
-              <p className="t-micro">PAIR A PEER</p>
-              <form onSubmit={pair} className="row gap">
-                <input
-                  value={pairUrl}
-                  onChange={(e) => setPairUrl(e.target.value)}
-                  placeholder="http://192.168.x.x:17891/m?t=..."
-                  className="field mono"
-                  aria-label="Pairing address"
-                />
-                <button className="btn" type="submit" disabled={busy || !pairUrl.trim()}><Plus size={13} /></button>
-              </form>
-            </section>
-
-            <section className="peers">
-              <p className="t-micro">CONTACTS · {peers.length}</p>
-              {peers.length === 0 && <p className="faint small">No peers yet. Scan a QR or paste a pairing link.</p>}
-              {peers.map((p) => (
-                <button
-                  key={p.id}
-                  className={p.id === selected ? "peer active" : "peer"}
-                  onClick={() => {
-                    setSelected(p.id);
-                    window.requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
-                  }}
-                >
-                  <span className="avatar">{p.name.slice(-2).toUpperCase()}</span>
-                  <span className="peer-meta">
+        <div className={mobileChat && active ? "wa-shell mobile-chat" : "wa-shell"}>
+          <aside className="wa-list">
+            <div className="wa-search-row">
+              <Search size={15} />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search or start a new chat" aria-label="Search chats" />
+            </div>
+            <div className="wa-list-head">CONTACTS · {visible.length}</div>
+            <div className="wa-contacts">
+              {visible.length === 0 && <p className="wa-empty-list">No one here yet. Another account on this LAN will show up within a few seconds.</p>}
+              {visible.map((p) => (
+                <button key={p.id} className={p.id === selected ? "wa-contact active" : "wa-contact"} onClick={() => { setSelected(p.id); setMobileChat(true); }}>
+                  <span className="wa-avatar">{initials(p.name)}</span>
+                  <span className="wa-contact-body">
                     <b>{p.name}</b>
-                    <small className="mono">{p.device_id}</small>
+                    <small className="wa-preview">{p.address}</small>
                   </span>
-                  <span className="dot" />
+                  <span className="wa-contact-time">{p.last_seen ? stamp(p.last_seen).slice(0, 5) : ""}</span>
                 </button>
               ))}
-            </section>
-
-            <button className="btn danger" onClick={() => void run(() => api.stop())} disabled={busy}>
-              <WifiOff size={13} /> Stop mesh
-            </button>
+            </div>
+            <div className="wa-list-foot">
+              <button className="wa-link" onClick={() => setShowPair((v) => !v)}>Pair manually with a QR link</button>
+              {showPair && (
+                <form onSubmit={pair} className="wa-pair">
+                  <input value={pairUrl} onChange={(e) => setPairUrl(e.target.value)} placeholder="http://192.168.x.x:17891/m?t=..." />
+                  <button className="send-btn" type="submit" disabled={!pairUrl.trim()}><Check size={14} /></button>
+                </form>
+              )}
+              {qr && <details className="wa-qr"><summary>Show my QR</summary><div dangerouslySetInnerHTML={{ __html: qr }} /></details>}
+            </div>
           </aside>
 
-          <main className="chat">
+          <main className="wa-thread-pane">
             {!active ? (
-              <div className="empty">
-                <MessageSquare size={26} />
-                <p>Select a contact to start a conversation.</p>
-                <p className="faint small">Everything stays on this LAN. Nothing is uploaded.</p>
+              <div className="wa-empty">
+                <MessageCircle size={44} />
+                <h2>NEXUS Mesh</h2>
+                <p>Select a contact to start chatting. Messages never leave this network.</p>
               </div>
             ) : (
               <>
-                <div className="chat-head">
-                  <div><b>{active.name}</b><p className="t-micro mono">{active.address}</p></div>
-                  <button
-                    className="icon"
-                    aria-label="Remove contact"
-                    title="Remove contact"
-                    onClick={() => void run(
-                      async () => { await api.removePeer(active.id); },
-                      { text: "Contact removed" },
-                    )}
-                  ><Trash2 size={14} /></button>
+                <div className="wa-chat-head">
+                  <button className="wa-icon mobile-only" aria-label="Back" onClick={() => setMobileChat(false)}><ArrowLeft size={18} /></button>
+                  <span className="wa-avatar">{initials(active.name)}</span>
+                  <div className="wa-chat-title"><b>{active.name}</b><small>online · LAN</small></div>
+                  <span className="wa-signature" aria-hidden />
+                  <button className="wa-icon" aria-label="More" title="Contact options" onClick={() => void run(async () => { await api.removePeer(active.id); }, { text: "Contact removed" })}><MoreVertical size={17} /></button>
                 </div>
-                <div className="thread">
-                  {messages.length === 0 && <p className="faint small center">No messages yet.</p>}
+                <div className="wa-thread">
+                  <div className="wa-day">TODAY</div>
+                  {messages.length === 0 && <p className="wa-empty-thread">No messages yet. Say hello.</p>}
                   {messages.map((m) => (
-                    <div key={m.id} className={m.direction === "out" ? "bubble out" : "bubble in"}>
-                      <span>{m.content}</span>
-                      <small className="mono">
-                        {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        {m.direction === "out" && m.state === "queued" ? " · queued" : ""}
-                      </small>
+                    <div key={m.id} className={m.direction === "out" ? "wa-bubble out" : "wa-bubble in"}>
+                      <div className="wa-bubble-text">{m.content}</div>
+                      <div className="wa-bubble-meta">
+                        <span>{stamp(m.created_at)}</span>
+                        {m.direction === "out" && (m.state === "queued" ? <Check size={12} /> : <CheckCheck size={13} className="wa-ticks" />)}
+                      </div>
                     </div>
                   ))}
                   <div ref={bottom} />
                 </div>
-                <form className="composer" onSubmit={send}>
-                  <input
-                    ref={composer}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Write a message…"
-                    className="field"
-                    aria-label="Message"
-                  />
-                  <button className="btn primary" type="submit" disabled={busy || !draft.trim()}><Send size={14} /></button>
+                <form className="wa-composer" onSubmit={send}>
+                  <button type="button" className="wa-icon" aria-label="Add emoji" onClick={() => { setDraft((d) => d + "🙂"); composer.current?.focus(); }}><Smile size={19} /></button>
+                  <input ref={composer} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type a message" aria-label="Message" />
+                  <button className="send-btn" type="submit" disabled={!draft.trim()} aria-label="Send"><Send size={17} /></button>
                 </form>
               </>
             )}
           </main>
         </div>
       )}
-
-      <footer className="footer mono">
-        {identity ? `${identity.device_id} · local-only · AES-256-GCM` : "NEXUS MESH"}
-        <span className="terminal-cursor" aria-hidden />
-      </footer>
     </div>
   );
 }

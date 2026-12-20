@@ -30,7 +30,19 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
              created_at TEXT NOT NULL,
              delivered_at TEXT
          );
-         CREATE INDEX IF NOT EXISTS idx_mesh_messages ON messages(peer_id, created_at);",
+         CREATE INDEX IF NOT EXISTS idx_mesh_messages ON messages(peer_id, created_at);
+         CREATE TABLE IF NOT EXISTS accounts (
+             id TEXT PRIMARY KEY,
+             username TEXT NOT NULL UNIQUE,
+             real_name TEXT NOT NULL DEFAULT '',
+             password_hash TEXT NOT NULL,
+             created_at TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS sessions (
+             token TEXT PRIMARY KEY,
+             account_id TEXT NOT NULL,
+             created_at TEXT NOT NULL
+         );",
     )?;
     Ok(conn)
 }
