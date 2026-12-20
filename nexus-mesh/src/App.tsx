@@ -139,7 +139,7 @@ export default function App() {
     const stored = localStorage.getItem(TOKEN_KEY);
     if (stored) {
       void api.me(stored)
-        .then((acc) => { setToken(stored); setAccount(acc); })
+        .then(async (acc) => { setToken(stored); setAccount(acc); await api.start().catch(() => undefined); })
         .catch(() => localStorage.removeItem(TOKEN_KEY))
         .finally(() => setAuthReady(true));
     } else setAuthReady(true);
@@ -276,7 +276,11 @@ export default function App() {
   }
 
   if (!authReady) return <div className="auth loading">Preparing your device…</div>;
-  if (!token || !account) return <Auth onAuth={(s) => { setToken(s.token); setAccount(s.account); }} />;
+  if (!token || !account) return <Auth onAuth={(s) => {
+    setToken(s.token);
+    setAccount(s.account);
+    void api.start().catch(() => undefined);
+  }} />;
 
   const active = peers.find((p) => p.id === selected) ?? null;
   const visible = peers.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()));
@@ -332,7 +336,7 @@ export default function App() {
                 ))}
               </div>
             )}
-            <div className="wa-list-head">CONTACTS · {visible.length}</div>
+            <div className="wa-list-head"><span className="wa-find-dot" /> LIVE DISCOVERY · {visible.length}</div>
             <div className="wa-contacts">
               {visible.length === 0 && <p className="wa-empty-list">No one here yet. Another account on this LAN will show up within a few seconds.</p>}
               {visible.map((p) => (
@@ -375,7 +379,7 @@ export default function App() {
                     ))}
                   </div>
                 ) : (
-                  <p className="wa-suggest-empty">No one yet. Ask someone else to start their Mesh channel on the same Wi‑Fi.</p>
+                  <p className="wa-suggest-empty">Looking for accounts nearby. Anyone else on this Wi‑Fi will appear here automatically.</p>
                 )}
               </div>
             ) : (

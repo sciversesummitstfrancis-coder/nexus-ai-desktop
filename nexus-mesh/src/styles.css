@@ -70,7 +70,8 @@ button { cursor: pointer; }
 .wa-list { background: var(--wa-panel); border-right: 1px solid var(--wa-line); display: flex; flex-direction: column; min-height: 0; }
 .wa-search-row { display: flex; align-items: center; gap: 8px; margin: 12px; padding: 0 10px; background: #0e181e; border-radius: 6px; color: var(--wa-muted); }
 .wa-search-row input { flex: 1; min-width: 0; border: none; background: transparent; padding-left: 0; }
-.wa-list-head { font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; color: var(--wa-muted); padding: 4px 16px 10px; }
+.wa-list-head { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 9.5px; letter-spacing: .12em; color: var(--wa-muted); padding: 4px 16px 10px; }
+.wa-find-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--wa-accent); }
 .wa-contacts { flex: 1; overflow-y: auto; }
 .wa-empty-list { color: var(--wa-muted); font-size: 12px; line-height: 1.6; padding: 18px; }
 .wa-contact { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: none; background: transparent; color: var(--wa-ink); text-align: left; }

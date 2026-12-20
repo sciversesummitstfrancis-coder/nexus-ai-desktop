@@ -107,6 +107,9 @@ fn account_register(
     let account = db.query_row(
         "SELECT id,username,real_name FROM accounts WHERE id=?1", [&id], account_from_row,
     ).map_err(|e| e.to_string())?;
+    drop(db);
+    // Discovery starts with the account, so suggestions are live immediately.
+    start_channel(&state)?;
     Ok(AccountSession { token, account })
 }
 
@@ -127,6 +130,8 @@ fn account_login(state: State<'_, AppState>, username: String, password: String)
     let account = db.query_row(
         "SELECT id,username,real_name FROM accounts WHERE id=?1", [&id], account_from_row,
     ).map_err(|e| e.to_string())?;
+    drop(db);
+    start_channel(&state)?;
     Ok(AccountSession { token, account })
 }
 
@@ -184,8 +189,7 @@ fn set_name(state: State<'_, AppState>, name: String) -> Result<(), String> {
     db::meta_set(&db, "name", &name)
 }
 
-#[tauri::command]
-fn mesh_start(state: State<'_, AppState>) -> Result<String, String> {
+fn start_channel(state: &AppState) -> Result<String, String> {
     let secret = {
         let db = state.db.lock().map_err(|_| "Database lock unavailable".to_string())?;
         let existing = db::meta_get(&db, "secret");
@@ -211,6 +215,11 @@ fn mesh_start(state: State<'_, AppState>) -> Result<String, String> {
     };
     mesh::start(Arc::clone(&state.runtime), secret.clone(), username)?;
     Ok(mesh::invite_url(&secret))
+}
+
+#[tauri::command]
+fn mesh_start(state: State<'_, AppState>) -> Result<String, String> {
+    start_channel(&state)
 }
 
 #[tauri::command]
